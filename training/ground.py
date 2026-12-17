@@ -64,6 +64,11 @@ def main():
     p,model=setup(argparse.Namespace(smoke=False,adapter=None,allow_fp16=True))
     p.tokenizer.padding_side="left"
     memory=torch.cuda.get_device_properties(0).total_memory/2**30
+    if memory<18:
+        # Keep early layers frozen so the recurrent activations can be released.
+        for name,weight in model.named_parameters():
+            if weight.requires_grad and int(name.split(".layers.")[1].split(".")[0])<24:
+                weight.requires_grad_(False)
     size=32 if memory>65 else 16 if memory>30 else 8 if memory>18 else 4
     data=list(examples("train",640))
     random.Random(17).shuffle(data)
@@ -79,7 +84,7 @@ def main():
             del loss
             break
         except torch.cuda.OutOfMemoryError:
-            if size<=2: raise
+            if size<=1: raise
             size//=2
             optim.zero_grad(set_to_none=True)
             print("Reducing batch",size)

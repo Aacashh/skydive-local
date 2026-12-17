@@ -4,7 +4,7 @@ The first test measures first-choice accuracy on the two city corrections that c
 
 ## Experiment
 
-- Start from the pinned Qwen3.5-4B checkpoint used by the training package. Apply BF16 LoRA on Ampere or newer hardware and FP16 LoRA on the T4 to the 96 language MLP projections. Use rank 16, alpha 32, a learning rate of 0.00005 and one shuffled pass over 640 synthetic examples.
+- Start from the pinned Qwen3.5-4B checkpoint used by the training package. Apply BF16 LoRA on Ampere or newer hardware and FP16 LoRA on the T4 to the language MLP projections. On the T4 only layers 24–31 receive updates. The other adapters retain their zero initial contribution for compatibility with the loader. Use rank 16, alpha 32, a learning rate of 0.00005 and one shuffled pass over 640 synthetic examples.
 - 384 examples focus on changing a populated field, usually a city. Add status messages as distractors. The other 256 examples split equally between ordinary edits and ASK. Keep the actual Windows screenshots and shipping/billing examples out of training.
 - Start with 32 examples on GPUs over 65 GiB, 16 over 30 GiB, 8 over 18 GiB and 4 on the T4, halving after a CUDA out-of-memory error. Record GPU memory and utilization every two seconds. Check the 15-minute training budget between steps. The one-hour runtime cap also covers downloads and evaluation.
 - Compare exact teacher-forced token matches on the same 64 development examples before and after. This is a diagnostic. The primary outcome is first-choice accuracy in the Windows harness.
