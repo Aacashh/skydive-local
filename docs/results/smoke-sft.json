@@ -1,0 +1,40 @@
+{
+  "stage": "sft",
+  "base": "Qwen/Qwen3.5-4B",
+  "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+  "smoke": true,
+  "requested_steps": 1,
+  "deskforge": false,
+  "seed": 17,
+  "manifest_sha256": "ff46ff835005bb58ef67c33372fe282deaabe3a2717cc9c23ec8a09fef35b4f3",
+  "training_rows": 1000,
+  "learning_rate": 0.0001,
+  "accumulate": 1,
+  "trainable_parameters": 1152,
+  "updates": [
+    {
+      "step": 1,
+      "mean_sequence_nll": 50.426883697509766,
+      "gradient_norm": 0.29884305596351624
+    }
+  ],
+  "flat_groups": 0,
+  "dev_before": {
+    "correct": 0,
+    "count": 1,
+    "wrong_edits": 1,
+    "unnecessary_ask": 0,
+    "edits_on_ask_cases": 1
+  },
+  "dev": {
+    "correct": 0,
+    "count": 1,
+    "wrong_edits": 1,
+    "unnecessary_ask": 0,
+    "edits_on_ask_cases": 1
+  },
+  "elapsed_seconds": 0.25,
+  "optimizer_updates": 1,
+  "completed_steps": 1,
+  "status": "complete"
+}

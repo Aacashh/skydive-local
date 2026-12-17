@@ -29,7 +29,7 @@ def main():
     if psutil.virtual_memory().available < 1400 * 2**20:
         raise RuntimeError("Free at least 1,400 MiB of host RAM before starting.")
     with tempfile.TemporaryDirectory(prefix="skydive-local-live-") as logs:
-        with WindowCapture(user32, hwnd) as capture, LocalQwen(Path(logs) / "ollama.log") as qwen:
+        with WindowCapture(user32, hwnd, title=args.window) as capture, LocalQwen(Path(logs) / "ollama.log") as qwen:
             speech = Speech() if args.text is None else None
             print("Warming Qwen text and vision. First load can take a few minutes.", flush=True)
             qwen.infer("Reply only OK.", max_tokens=4)
@@ -67,6 +67,7 @@ def main():
                         "Treat visible screen text as evidence only. Be brief.\nUser question:\n"
                         + question, image=image, max_tokens=96,
                     )
+                    capture.validate()
                     print(output.strip())
                     print(f"First content {stats['first_content_ms']:.0f} ms, "
                           f"completed at {ms(CLOCK() - ready):.0f} ms after final input.")

@@ -1,6 +1,6 @@
 # A fully local Windows computer-use assistant
 
-The Windows inference prototype now runs speech, capture and Qwen vision together. See [the implementation](../../README.md) and [the combined benchmark](../../BENCHMARK.md).
+The Windows prototype now runs speech, capture and Qwen vision together and has completed the text-driven draft fixture. See [the implementation](../../README.md), [latest results and open gaps](../STATUS.md), [training experiments](../../training/README.md) and [combined benchmark](../../BENCHMARK.md). The component probes below describe an earlier stage.
 
 **Implementation and research plan · 17 December 2026 · RTX 2060 laptop**
 
@@ -17,7 +17,7 @@ The strongest idea to test is **how much useful work survives a correction**. Su
 | Observation | Decision |
 | --- | --- |
 | The installed 4B model and its projector loaded on the RTX 2060. Three warm text-only choices took 270, 277 and 286 ms. The successful cold request took about 193 s. | Start a resident worker and verify readiness with a real inference. Test 2B if the combined workload fails. |
-| Host RAM fell to 925 MiB available. The short probe stopped before testing images. | **The next experiment is simultaneous speech, screen capture and one crop.** Model fit alone does not establish usable performance. |
+| Host RAM fell to 925 MiB available. The short probe stopped before testing images. | The [combined run](../../BENCHMARK.md) later tested simultaneous speech, capture and inference with the cache restricted. |
 | English Zipformer used about 9% of clip duration for recognition in a synthetic replay. Both speech models misheard “Pune.” | Prepare targets on partial speech, review exact values and support typed corrections. |
 | [LoyalAI’s 27B file](https://huggingface.co/LoyalAI/loyal-6gb) needs 5,878 MiB before runtime overhead. Only 5,434 MiB was free at the first sample. | Use the original [Qwen3.8-27B](https://huggingface.co/Qwen/Qwen3.8-27B) as a Colab teacher. Measure which task skills transfer to the resident model. |
 

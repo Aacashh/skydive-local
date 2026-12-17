@@ -20,6 +20,7 @@ import wave
 import numpy as np
 from PIL import Image, ImageGrab
 import psutil
+from windows_guard import InferenceJob
 
 ROOT = Path(__file__).resolve().parent
 RATE = 16_000
@@ -58,7 +59,13 @@ def window_pid(user32, hwnd):
     return pid.value
 
 
-def find_window(user32, title):
+def window_title(user32, hwnd):
+    buffer = ctypes.create_unicode_buffer(user32.GetWindowTextLengthW(hwnd) + 1)
+    user32.GetWindowTextW(hwnd, buffer, len(buffer))
+    return buffer.value
+
+
+def find_window(user32, title, owner_pid=None):
     matches = []
     callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     user32.EnumWindows.argtypes = (callback_type, wintypes.LPARAM)
@@ -66,10 +73,10 @@ def find_window(user32, title):
 
     @callback_type
     def check(hwnd, _):
-        if user32.IsWindowVisible(hwnd):
-            buffer = ctypes.create_unicode_buffer(user32.GetWindowTextLengthW(hwnd) + 1)
-            user32.GetWindowTextW(hwnd, buffer, len(buffer))
-            if buffer.value == title:
+        if user32.IsWindowVisible(hwnd) and window_title(user32, hwnd) == title:
+            pid = wintypes.DWORD()
+            if user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)) and (
+                    owner_pid is None or pid.value == owner_pid):
                 matches.append(hwnd)
         return True
 
@@ -90,10 +97,11 @@ class Frame:
 class WindowCapture(AbstractContextManager):
     """One latest frame, published from a dedicated capture loop."""
 
-    def __init__(self, user32, hwnd, hz=10):
+    def __init__(self, user32, hwnd, hz=10, title=None):
         self.user32 = user32
         self.hwnd = hwnd
         self.pid = window_pid(user32, hwnd)
+        self.title = title
         self.process_started = psutil.Process(self.pid).create_time()
         self.period = 1 / hz
         self.changed = Condition()
@@ -103,16 +111,22 @@ class WindowCapture(AbstractContextManager):
         self.failure = None
         self.timings = deque(maxlen=24_000)
 
+    def validate(self):
+        if (self.stop.is_set() or self.failure or not self.user32.IsWindow(self.hwnd)
+                or not self.user32.IsWindowVisible(self.hwnd) or self.user32.IsIconic(self.hwnd)
+                or window_pid(self.user32, self.hwnd) != self.pid
+                or psutil.Process(self.pid).create_time() != self.process_started
+                or (self.title and window_title(self.user32, self.hwnd) != self.title)):
+            raise RuntimeError("The selected window is unavailable or has changed identity.")
+
     def _capture(self):
         number = 0
         try:
             while not self.stop.is_set():
                 started = CLOCK()
-                if (not self.user32.IsWindow(self.hwnd) or not self.user32.IsWindowVisible(self.hwnd)
-                        or self.user32.IsIconic(self.hwnd) or window_pid(self.user32, self.hwnd) != self.pid
-                        or psutil.Process(self.pid).create_time() != self.process_started):
-                    raise RuntimeError("The selected window is closed, hidden, minimized or replaced.")
+                self.validate()
                 image = ImageGrab.grab(window=self.hwnd)
+                self.validate()
                 finished = CLOCK()
                 if image.getbbox() is None:
                     raise RuntimeError("The selected window returned a black frame.")
@@ -272,19 +286,33 @@ class LocalQwen(AbstractContextManager):
         self.version = None
         self.manifest_digest = None
         self.ready_ms = None
+        self.job = None
+        self.cancelled = Event()
+        self.request_pending = Event()
+
+    def cancel(self):
+        self.cancelled.set()
+        if self.job:
+            self.job.close()
 
     def _request(self, path, body=None, timeout=3):
+        if self.cancelled.is_set() or self.process.poll() is not None:
+            raise RuntimeError("The local model worker has stopped.")
         connection = HTTPConnection("127.0.0.1", self.port, timeout=timeout)
         payload = None if body is None else json.dumps(body).encode("utf-8")
         try:
             connection.request("GET" if payload is None else "POST", "/api/" + path,
                                body=payload, headers={"Content-Type": "application/json"})
+            if path == "chat":
+                self.request_pending.set()
             response = connection.getresponse()
             if response.status != 200:
                 error = response.read(4096).decode("utf-8", "replace")
                 raise RuntimeError(f"Ollama HTTP {response.status}: {error}")
             yield response
         finally:
+            if path == "chat":
+                self.request_pending.clear()
             connection.close()
 
     def get(self, path):
@@ -308,10 +336,15 @@ class LocalQwen(AbstractContextManager):
         started = CLOCK()
         self.log_file = self.log_path.open("wb")
         try:
+            if self.cancelled.is_set():
+                raise RuntimeError("Model startup cancelled.")
             self.process = subprocess.Popen(
                 [server, "serve"], env=env, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=CREATE_HIDDEN,
             )
+            self.job = InferenceJob(self.process)
+            if self.cancelled.is_set():
+                raise RuntimeError("Model startup cancelled.")
             self.log_reader = Thread(target=self._copy_log, name="ollama-log", daemon=True)
             self.log_reader.start()
             while CLOCK() - started < 55:
@@ -377,6 +410,8 @@ class LocalQwen(AbstractContextManager):
         finished = CLOCK()
         if not fragments or last is None:
             raise RuntimeError("Inference ended without a complete model response.")
+        if self.cancelled.is_set() or (schema is not None and last.get("done_reason") != "stop"):
+            raise RuntimeError("The action was cancelled or the model output was truncated.")
         output = "".join(fragments)
         return output, {
             "request_start": started, "request_end": finished,
@@ -390,17 +425,11 @@ class LocalQwen(AbstractContextManager):
 
     def __exit__(self, *exc):
         try:
-            if self.process and self.process.poll() is None:
-                children = psutil.Process(self.process.pid).children(recursive=True)
-                self.process.terminate()
+            self.cancel()
+            if self.process:
+                if not self.job and self.process.poll() is None:
+                    self.process.terminate()
                 self.process.wait(timeout=5)
-                for child in reversed(children):
-                    if child.is_running():
-                        try:
-                            child.terminate()
-                        except psutil.NoSuchProcess:
-                            pass
-                psutil.wait_procs(children, timeout=4)
         finally:
             if self.log_reader:
                 self.log_reader.join(timeout=2)

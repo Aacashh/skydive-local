@@ -1,0 +1,11 @@
+{
+  "mode": "safety",
+  "input": "text",
+  "trials": [],
+  "submissions": 0,
+  "hotkey_queue_ms": 15.259,
+  "late_result_rejected": true,
+  "stop_reason": "Ctrl+Alt+F10",
+  "writes": 0,
+  "passed": true
+}

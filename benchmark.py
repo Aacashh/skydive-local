@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
 import math
+import os
 from pathlib import Path
 from queue import Empty, Queue
 from random import Random
@@ -19,8 +20,6 @@ from pipeline import (CLOCK, CREATE_HIDDEN, ROOT, LocalQwen, Speech, WindowCaptu
                       encode_image, find_window, ms, read_wav, replay, settings)
 
 WORDS = ("River", "Ocean", "Apple", "Lemon", "Garden", "Guitar", "Coffee", "Silver")
-COLORS = ((203, 72, 112), (179, 64, 29), (53, 143, 108), (159, 63, 178),
-          (60, 126, 196), (105, 129, 49), (173, 91, 65), (38, 143, 153))
 CHOICES = {"type": "string", "enum": ["A", "B", "UNSURE"]}
 OBJECT = {
     "type": "object",
@@ -29,6 +28,11 @@ OBJECT = {
     "additionalProperties": False,
 }
 ARMS = ("crop384-choice", "window640-choice", "crop384-object")
+
+
+def marker(index):
+    """A different paint witness per render, including initial frame and warmups."""
+    return (48 + index % 160, 67 + index // 160, 138)
 
 
 class Fixture:
@@ -41,10 +45,15 @@ class Fixture:
         self.canvas = tk.Canvas(self.root, background="#f4f6f9", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.commands = Queue()
+        self.cancelled = Event()
+        self.model = None
+        self.root.protocol("WM_DELETE_WINDOW", self.cancel)
         self.paint_time = None
         self.root.after(10, self._handle_commands)
 
     def show(self, top, bottom, color):
+        if self.cancelled.is_set():
+            raise InterruptedError("Benchmark cancelled")
         ready = Event()
         self.commands.put((top, bottom, color, ready))
         if not ready.wait(6):
@@ -53,6 +62,11 @@ class Fixture:
 
     def finish(self):
         self.commands.put(None)
+
+    def cancel(self):
+        self.cancelled.set()
+        if self.model:
+            self.model.cancel()
 
     def _handle_commands(self):
         try:
@@ -189,9 +203,15 @@ def cases(seed, trials):
 
 
 def parse_choice(output, arm):
+    def unique_pairs(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("Repeated response key")
+        return obj
+
     try:
-        answer = json.loads(output)
-    except json.JSONDecodeError:
+        answer = json.loads(output, object_pairs_hook=unique_pairs)
+    except ValueError:
         return None
     if arm.endswith("object"):
         if (not isinstance(answer, dict) or set(answer) != {"target", "operation"}
@@ -210,9 +230,9 @@ def exercise(fixture, capture, model, speech, audio, pool, output_dir, data, arg
     data["ollama_residency"] = model.get("ps").get("models", [])
     print(f"Cold text {cold['vision_request_ms'] / 1000:.2f}s. Starting vision warmup.", flush=True)
     start = CLOCK()
-    for arm in ("crop384-choice", "window640-choice"):
-        painted = fixture.show("Apple", "River", COLORS[0])
-        frame = frame_for_case(capture, painted, COLORS[0])
+    for serial, arm in enumerate(("crop384-choice", "window640-choice"), start=1):
+        painted = fixture.show("Apple", "River", marker(serial))
+        frame = frame_for_case(capture, painted, marker(serial))
         crop = relative_crop(frame.image) if arm.startswith("crop") else None
         image, dims, size, encode_ms = encode_image(frame.image, 384 if crop else 640, crop)
         reply, stats = run_inference(
@@ -229,15 +249,16 @@ def exercise(fixture, capture, model, speech, audio, pool, output_dir, data, arg
     data["warm_frames_start"] = CLOCK()
     for index, (top, bottom, target, expected, order) in enumerate(cases(args.seed, args.trials)):
         for arm in order:
+            data["pending"] = {"case": index, "arm": arm, "start": CLOCK()}
             ram_mib = psutil.virtual_memory().available / 2**20
             if ram_mib < args.min_ram_mib:
                 raise RuntimeError(f"Available RAM dropped to {ram_mib:.0f} MiB before trial.")
-            color = COLORS[index % len(COLORS)]
+            color = marker(3 + len(data["trials"]))
             painted = fixture.show(top, bottom, color)
             verified = frame_for_case(capture, painted, color)
             if not data["trials"]:
                 verified.image.save(output_dir / "synthetic-window.png")
-            transcript, voice = speech.decode(replay(audio[target]))
+            transcript, voice = speech.decode(replay(audio[target], cancel=fixture.cancelled))
             frame = frame_for_case(capture, voice["final_at"], color)
             crop = relative_crop(frame.image) if arm.startswith("crop") else None
             image, dims, size, encode_ms = encode_image(frame.image, 384 if crop else 640, crop)
@@ -268,6 +289,7 @@ def exercise(fixture, capture, model, speech, audio, pool, output_dir, data, arg
                 audio_start_to_answer_ms=ms(stats["request_end"] - voice["start"]),
             )
             data["trials"].append(trial)
+            del data["pending"]
             print(f"{index + 1:2d}  {arm:17}  {answer or 'INVALID':7} expected {expected}  "
                   f"{trial['audio_end_to_answer_ms']:.0f}ms  overlap "
                   f"{stats['overlapping_asr_steps']} ASR steps", flush=True)
@@ -279,18 +301,21 @@ def run(fixture, user32, output, data, args):
     if available < max(1400, args.min_ram_mib):
         raise RuntimeError(f"Available RAM is {available:.0f} MiB. The benchmark needs 1,400 MiB to start.")
     audio = {word: read_wav(ROOT / "assets" / "fixture-audio" / f"{word}.wav") for word in WORDS}
-    painted = fixture.show("Apple", "River", COLORS[0])
-    hwnd = find_window(user32, fixture.title)
+    painted = fixture.show("Apple", "River", marker(0))
+    hwnd = find_window(user32, fixture.title, os.getpid())
     telemetry = Telemetry()
     try:
-        with telemetry, WindowCapture(user32, hwnd, hz=args.hz) as capture:
-            frame_for_case(capture, painted, COLORS[0])
+        with telemetry, WindowCapture(user32, hwnd, hz=args.hz, title=fixture.title) as capture:
+            frame_for_case(capture, painted, marker(0))
             started = CLOCK()
             speech = Speech()
             data["asr_load_ms"] = ms(CLOCK() - started)
             speech.decode(replay(audio["River"][:3200]))
             try:
-                with LocalQwen(output / "ollama.log", timeout=args.timeout) as model:
+                fixture.model = LocalQwen(output / "ollama.log", timeout=args.timeout)
+                if fixture.cancelled.is_set():
+                    raise InterruptedError("Benchmark cancelled")
+                with fixture.model as model:
                     telemetry.model_pid = model.process.pid
                     data["ollama_server_ready_ms"] = model.ready_ms
                     data["ollama_version"] = model.version
@@ -322,10 +347,12 @@ def summary(data):
     result = {}
     for arm in ARMS:
         rows = [row for row in data["trials"] if row["arm"] == arm]
-        if not rows:
+        failures = [row for row in data.get("failures", []) if row["arm"] == arm]
+        if not rows and not failures:
             continue
         result[arm] = {
             "trials": len(rows), "correct": sum(row["answer"] == row["expected"] for row in rows),
+            "attempted": len(rows) + len(failures), "failed": len(failures),
             "stt_exact_target": sum(row["target_in_transcript"] for row in rows),
             "asr_overlap_trials": sum(row["overlapping_asr_steps"] > 0 for row in rows),
         }
@@ -361,18 +388,32 @@ def main():
             run(fixture, user32, output, data, args)
         except Exception as exc:
             data["error"] = f"{type(exc).__name__}: {exc}"
+            if "pending" in data:
+                pending = data.pop("pending")
+                data["failures"] = [dict(pending, error=data["error"],
+                                         elapsed_through_cleanup_ms=ms(CLOCK() - pending["start"]))]
             print(data["error"], flush=True)
         finally:
-            data["summary"] = summary(data)
-            report = output / "metrics.json"
-            report.write_text(json.dumps(data, indent=2), encoding="utf-8")
-            print(f"Report: {report.resolve()}", flush=True)
-            fixture.finish()
+            try:
+                data["summary"] = summary(data)
+                report = output / "metrics.json"
+                report.write_text(json.dumps(data, indent=2), encoding="utf-8")
+                print(f"Report: {report.resolve()}", flush=True)
+            except Exception as exc:
+                data["error"] = f"Report failure: {exc}"
+                print(data["error"], flush=True)
+            finally:
+                fixture.finish()
 
     # Keep the Tk message pump responsive throughout capture and inference.
-    fixture.root.protocol("WM_DELETE_WINDOW", lambda: print("Benchmark window is in use.", flush=True))
-    Thread(target=worker, name="benchmark", daemon=True).start()
-    fixture.root.mainloop()
+    task = Thread(target=worker, name="benchmark")
+    task.start()
+    try:
+        fixture.root.mainloop()
+    except KeyboardInterrupt:
+        fixture.cancel()
+        fixture.root.mainloop()
+    task.join()
     return 1 if "error" in data else 0
 
 

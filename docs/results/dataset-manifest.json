@@ -1,0 +1,25 @@
+{
+  "seed": 17,
+  "splits": {
+    "train": {
+      "rows": 1000,
+      "images": 1000,
+      "sha256": "95ce2b3f8d2efde82534b63ffd2b2452753220acbfef5ba3917900eb601b733c"
+    },
+    "dev": {
+      "rows": 200,
+      "images": 200,
+      "sha256": "ac5a7bceb7dccf9ce9bc7216f9ec31cf88e630d3008c4f3eac762916cd41dcd0"
+    },
+    "test": {
+      "rows": 200,
+      "images": 200,
+      "sha256": "259ab7789e7fcf08b4de5a38751057f961dc0a5e5a0ff128f1ab371455120587"
+    },
+    "deskforge_train": {
+      "rows": 100,
+      "images": 100,
+      "sha256": "b8570e97bbac4f438bef02fb4c286e944e23253bf64664d54af21611c3717684"
+    }
+  }
+}

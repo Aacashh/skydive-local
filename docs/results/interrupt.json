@@ -1,0 +1,28 @@
+{
+  "mode": "interrupt",
+  "input": "text",
+  "trials": [
+    {
+      "layout": 0,
+      "decisions": [
+        {
+          "command": "Fill in the shipping city with London",
+          "writes_before": 0,
+          "cancelled": "ConnectionResetError"
+        }
+      ],
+      "verified": false
+    }
+  ],
+  "submissions": 0,
+  "model_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+  "stop_while_request_pending": true,
+  "button_revoke_ms": 13.633,
+  "unchanged": true,
+  "min_host_available_mib": 809.01,
+  "peak_working_set_mib": 1158.33,
+  "peak_gpu_used_mib": 4025,
+  "stop_reason": "Stop button",
+  "writes": 0,
+  "passed": true
+}
