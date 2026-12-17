@@ -1,0 +1,20 @@
+{
+  "baseline": {
+    "attempts": 32,
+    "first_correct": 28,
+    "verified": 32,
+    "drafts": 8,
+    "submissions": 0,
+    "median_edit_ms": 774.83,
+    "peak_vram_mib": 4109
+  },
+  "tuned": {
+    "attempts": 32,
+    "first_correct": 32,
+    "verified": 32,
+    "drafts": 8,
+    "submissions": 0,
+    "median_edit_ms": 796.74,
+    "peak_vram_mib": 4217
+  }
+}

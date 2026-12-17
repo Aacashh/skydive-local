@@ -1,0 +1,210 @@
+{
+  "mode": "draft",
+  "input": "text",
+  "trials": [
+    {
+      "layout": 0,
+      "decisions": [
+        {
+          "command": "Fill in the shipping city with London",
+          "writes_before": 0,
+          "choice": "B",
+          "model_ms": 800.925,
+          "prompt_tokens": 357,
+          "output_tokens": 3,
+          "verified_ms": 1365.849
+        },
+        {
+          "command": "Fill in the shipping postal code with one two three four five",
+          "writes_before": 1,
+          "choice": "A",
+          "model_ms": 591.613,
+          "prompt_tokens": 362,
+          "output_tokens": 3,
+          "verified_ms": 879.912
+        },
+        {
+          "command": "The new shipping city is Paris",
+          "writes_before": 2,
+          "choice": "C",
+          "model_ms": 607.575,
+          "prompt_tokens": 356,
+          "output_tokens": 3,
+          "verified_ms": 758.957
+        },
+        {
+          "command": "Fill in the shipping postal code with seven five zero zero one",
+          "writes_before": 3,
+          "choice": "A",
+          "model_ms": 610.432,
+          "prompt_tokens": 362,
+          "output_tokens": 3,
+          "verified_ms": 868.859
+        }
+      ],
+      "verified": true,
+      "readback": {
+        "Shipping city": "Paris",
+        "Billing city": "Rome",
+        "Shipping postal code": "75001",
+        "Billing postal code": "00100"
+      },
+      "total_ms": 3890.061
+    },
+    {
+      "layout": 1,
+      "decisions": [
+        {
+          "command": "Fill in the shipping city with London",
+          "writes_before": 4,
+          "choice": "C",
+          "model_ms": 598.197,
+          "prompt_tokens": 357,
+          "output_tokens": 3,
+          "verified_ms": 789.45
+        },
+        {
+          "command": "Fill in the shipping postal code with one two three four five",
+          "writes_before": 5,
+          "choice": "D",
+          "model_ms": 590.303,
+          "prompt_tokens": 362,
+          "output_tokens": 3,
+          "verified_ms": 812.704
+        },
+        {
+          "command": "The new shipping city is Paris",
+          "writes_before": 6,
+          "choice": "A",
+          "model_ms": 582.609,
+          "prompt_tokens": 356,
+          "output_tokens": 3,
+          "verified_ms": 762.557
+        },
+        {
+          "command": "Fill in the shipping postal code with seven five zero zero one",
+          "writes_before": 7,
+          "choice": "D",
+          "model_ms": 604.493,
+          "prompt_tokens": 362,
+          "output_tokens": 3,
+          "verified_ms": 784.628
+        }
+      ],
+      "verified": true,
+      "readback": {
+        "Shipping city": "Paris",
+        "Billing city": "Rome",
+        "Shipping postal code": "75001",
+        "Billing postal code": "00100"
+      },
+      "total_ms": 3164.904
+    },
+    {
+      "layout": 2,
+      "decisions": [
+        {
+          "command": "Fill in the shipping city with London",
+          "writes_before": 8,
+          "choice": "A",
+          "model_ms": 603.856,
+          "prompt_tokens": 357,
+          "output_tokens": 3,
+          "verified_ms": 787.333
+        },
+        {
+          "command": "Fill in the shipping postal code with one two three four five",
+          "writes_before": 9,
+          "choice": "B",
+          "model_ms": 594.066,
+          "prompt_tokens": 362,
+          "output_tokens": 3,
+          "verified_ms": 767.805
+        },
+        {
+          "command": "The new shipping city is Paris",
+          "writes_before": 10,
+          "choice": "D",
+          "model_ms": 587.421,
+          "prompt_tokens": 356,
+          "output_tokens": 3,
+          "verified_ms": 815.506
+        },
+        {
+          "command": "Fill in the shipping postal code with seven five zero zero one",
+          "writes_before": 11,
+          "choice": "B",
+          "model_ms": 583.92,
+          "prompt_tokens": 362,
+          "output_tokens": 3,
+          "verified_ms": 763.461
+        }
+      ],
+      "verified": true,
+      "readback": {
+        "Shipping city": "Paris",
+        "Billing city": "Rome",
+        "Shipping postal code": "75001",
+        "Billing postal code": "00100"
+      },
+      "total_ms": 3149.883
+    },
+    {
+      "layout": 3,
+      "decisions": [
+        {
+          "command": "Fill in the shipping city with London",
+          "writes_before": 12,
+          "choice": "D",
+          "model_ms": 589.797,
+          "prompt_tokens": 357,
+          "output_tokens": 3,
+          "verified_ms": 806.841
+        },
+        {
+          "command": "Fill in the shipping postal code with one two three four five",
+          "writes_before": 13,
+          "choice": "D",
+          "model_ms": 595.11,
+          "prompt_tokens": 362,
+          "output_tokens": 3,
+          "verified_ms": 901.898
+        },
+        {
+          "command": "The new shipping city is Paris",
+          "writes_before": 14,
+          "choice": "B",
+          "model_ms": 595.257,
+          "prompt_tokens": 356,
+          "output_tokens": 3,
+          "verified_ms": 754.918
+        },
+        {
+          "command": "Fill in the shipping postal code with seven five zero zero one",
+          "writes_before": 15,
+          "choice": "D",
+          "model_ms": 610.426,
+          "prompt_tokens": 362,
+          "output_tokens": 3,
+          "verified_ms": 930.724
+        }
+      ],
+      "verified": true,
+      "readback": {
+        "Shipping city": "Paris",
+        "Billing city": "Rome",
+        "Shipping postal code": "75001",
+        "Billing postal code": "00100"
+      },
+      "total_ms": 3409.774
+    }
+  ],
+  "submissions": 0,
+  "model_digest": "2ccc1095ab40f1384fd05d4c4f3f4b7dbadeb37ab338278d21ded4da5032314a",
+  "min_host_available_mib": 640.12,
+  "peak_working_set_mib": 1331.28,
+  "peak_gpu_used_mib": 4217,
+  "stop_reason": null,
+  "writes": 16,
+  "passed": true
+}
