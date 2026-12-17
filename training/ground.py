@@ -60,7 +60,7 @@ def evaluate(model,p,dev,size):
 def main():
     torch.manual_seed(17)
     out=Path("ground-result")
-    out.mkdir()
+    out.mkdir(exist_ok=True)
     p,model=setup(argparse.Namespace(smoke=False,adapter=None,allow_fp16=True))
     p.tokenizer.padding_side="left"
     memory=torch.cuda.get_device_properties(0).total_memory/2**30

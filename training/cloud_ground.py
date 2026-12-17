@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess,sys,time,zipfile,shutil,os
 root=Path("/content")
 os.chdir(root)
+subprocess.run([sys.executable,"-m","pip","uninstall","-y","torchao"],check=True)
 for i in range(120):
     if (root/"ready").exists(): break
     if i%6==0: print((root/"setup.log").read_text()[-700:],flush=True)
@@ -17,7 +18,16 @@ with zipfile.ZipFile("ground.zip") as z:
 with open("gpu.csv","w") as f:
     proc_gpu=subprocess.Popen(["nvidia-smi","--query-gpu=timestamp,utilization.gpu,memory.used,memory.total","--format=csv,nounits","-l","2"],stdout=f)
     try:
-        subprocess.run([sys.executable,"-u","-m","training.ground"],check=True,timeout=1800,env=dict(os.environ,HF_HUB_OFFLINE="1",HF_HUB_DISABLE_PROGRESS_BARS="1"))
+        with open("train.log","w") as log:
+            job=subprocess.Popen([sys.executable,"-u","-m","training.ground"],stdout=log,stderr=subprocess.STDOUT,env=dict(os.environ,HF_HUB_OFFLINE="1",HF_HUB_DISABLE_PROGRESS_BARS="1"))
+            for _ in range(360):
+                time.sleep(5)
+                print(Path("train.log").read_text()[-500:],flush=True)
+                if job.poll() is not None: break
+            else:
+                job.kill()
+                raise TimeoutError("Training exceeded 30 minutes")
+            if job.returncode: raise RuntimeError(Path("train.log").read_text()[-2000:])
     finally:
         proc_gpu.terminate()
         proc_gpu.wait()

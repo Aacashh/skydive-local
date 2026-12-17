@@ -25,6 +25,7 @@ subprocess.run([sys.executable,"-u","-c",setup_code],check=True,env=dict(os.envi
 ''')
 body=Path("training/cloud_ground.py").read_text().split('with open("gpu.csv"')[1].split("import hashlib")[0]
 code('''import shutil
+subprocess.run([sys.executable,"-m","pip","uninstall","-y","torchao"],check=True)
 with open("gpu.csv"'''+body+'''
 shutil.copyfile("ground-finished.zip","sky-ground17-result.zip")
 files.download("sky-ground17-result.zip")
