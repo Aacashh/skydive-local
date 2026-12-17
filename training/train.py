@@ -55,11 +55,11 @@ def setup(args):
         processor = AutoProcessor.from_pretrained(args.processor, local_files_only=True)
         base = tiny_model(args.processor)
     else:
-        if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
+        if not torch.cuda.is_available() or (not torch.cuda.is_bf16_supported() and not getattr(args,"allow_fp16",False)):
             raise RuntimeError("Choose a BF16-capable CUDA runtime for the 4B training pilot.")
         processor = AutoProcessor.from_pretrained(BASE, revision=REV)
         base = Qwen3_5ForConditionalGeneration.from_pretrained(
-            BASE, revision=REV, dtype=torch.bfloat16, device_map={"": 0})
+            BASE, revision=REV, dtype=torch.bfloat16 if torch.cuda.get_device_capability()[0]>=8 else torch.float16, device_map={"": 0})
     base.config.use_cache = False
     matched = [name for name, _ in base.named_modules() if re.fullmatch(TARGET, name)]
     if len(matched) != (3 if args.smoke else 96):

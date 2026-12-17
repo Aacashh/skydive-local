@@ -6,3 +6,5 @@ sherpa-onnx-core==2.0.4
 sounddevice==0.5.6
 cffi==2.1.1
 pycparser==3.12
+gguf==0.19.0
+safetensors==0.8.0

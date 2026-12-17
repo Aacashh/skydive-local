@@ -1,5 +1,7 @@
 # Training a form target selector
 
+For the correction-focused batched pilot and local adapter comparison see [Visual grounding pilot](GROUNDING.md).
+
 The first experiment asks whether a small adapter can reduce the two repeatable wrong-row choices in the [Windows test](../docs/STATUS.md). The output is one quoted row ID or `"ASK"`. The controller owns authorization, exact values, execution, Stop and verification. These scripts train a selector for this decision. They provide no desktop tools to a model.
 
 ## Data ready for use

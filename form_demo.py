@@ -143,6 +143,9 @@ class Demo:
             if self.active.is_set() and CLOCK() - self.last_beat > .5:
                 self.stop("Form heartbeat expired")
                 return
+            if self.active.is_set() and psutil.virtual_memory().available < 665 * 2**20:
+                self.stop("Low host RAM during trial")
+                return
 
     def begin(self, index):
         if self.gate.stopped.is_set():
@@ -292,7 +295,7 @@ class Demo:
                 self.verify_stop()
                 ok = True
                 return
-            if psutil.virtual_memory().available < 1400 * 2**20:
+            if psutil.virtual_memory().available < (1400 if self.use_wav else 1000) * 2**20:
                 raise RuntimeError("Low host RAM at startup.")
             hwnd = find_window(self.win, self.title, os.getpid())
             self.capture = WindowCapture(self.win, hwnd, title=self.title)
