@@ -43,9 +43,25 @@ aside>*{flex-shrink:0}
 .operating section{display:none}.operating #memory{max-height:85px}
 .operating #plan{max-height:28vh}
 @media(max-height:720px){#memory{max-height:100px}#plan{max-height:22vh}aside{gap:7px;padding:12px}}
+#bubble{position:fixed;z-index:10;max-width:min(335px,90vw);padding:16px;background:white;border:1px solid #90d4c5;border-radius:18px 18px 18px 5px;box-shadow:0 14px 36px #102e4b25;overflow-wrap:anywhere}
+#bubble p{margin:8px 0 12px}#answers{display:flex;gap:6px;flex-wrap:wrap}
+#sheet{background:#132f42;color:white;padding:12px;border-radius:13px;box-shadow:0 7px 20px #27426215}
+#sheet div{display:flex;justify-content:space-between;align-items:center;padding:4px 2px}
+#sheet small{color:#97e9d2}#sheet progress{width:100%;height:6px;accent-color:#31c4a4}
+#sheetToggle{background:#24435b;color:white;border-color:#446378;padding:6px 10px}
+#sheetToggle[aria-pressed=true]{color:#9ff1d8}
+#pointer{transform-origin:top left;overflow:visible}
+#buddy{transform-origin:22px 20px;animation:bob 1.6s ease-in-out infinite}
+#eyes{transform-origin:22px 18px;animation:blink 3.2s infinite}
+#pointer.down #buddy{animation:none;transform:scale(.91) rotate(-8deg)}
+.pop{position:fixed;z-index:6;width:26px;height:26px;pointer-events:none;border:2px solid #1da389;border-radius:50%;animation:puff .5s forwards}
+@keyframes puff{to{transform:scale(2);opacity:0}}
+@keyframes blink{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.12)}}
+@keyframes bob{50%{transform:translateY(-3px) rotate(6deg)}}
+@media(prefers-reduced-motion:reduce){#buddy,#eyes,.pop{animation:none}}
 </style></head><body>
 <header><div class="line brand"><span>A</span><strong>AakashDive</strong></div>
-<div class="line"><span id="badge">Session memory on</span><button id="stop">Stop · Esc</button></div></header>
+<div class="line"><span id="badge">Session memory on</span><button id="sheetToggle" aria-pressed="true">Task sheet</button><button id="stop">Stop · Esc</button></div></header>
 <main>
 <section>
 <div class="between"><h2>What should I do?</h2><button id="undo" disabled>Undo last step</button></div>
@@ -62,8 +78,10 @@ aside>*{flex-shrink:0}
 <article id="Tasks" hidden><h2>Task list</h2><textarea readonly aria-label="Tasks" placeholder="Add task Check delivery"></textarea></article>
 <article id="Notes" hidden><h2>Notebook</h2><textarea readonly aria-label="Notes" placeholder="Note Call tomorrow"></textarea></article></div>
 <aside><div class="between"><h2>Execution plan</h2><small id="count"></small></div>
+<div id="sheet" hidden></div>
 <p id="status" role="status">Pick an example or write a request. Review each step before running.</p>
 <ol id="plan"></ol>
+<button class="primary" id="first" hidden>Run first step only</button>
 <div class="line"><button class="primary" id="run" disabled>Run plan</button><button id="pause" disabled>Pause</button><button id="cancel" disabled>Cancel</button></div>
 <figure hidden id="forecastBox"><figcaption>Canvas after this plan</figcaption><svg id="forecast" viewBox="0 0 640 400"></svg></figure>
 <h3>Verified steps</h3><ol id="memory"></ol>
@@ -72,5 +90,11 @@ aside>*{flex-shrink:0}
 <small>Stores drafts, canvas and 12 recent steps in a local file. Uncheck to erase it.</small>
 <details><summary>Speech and planning</summary><p class="sub">Local speech is experimental. Edit the transcript before planning. Mistral modes use the configured key and may incur charges.</p><input autocomplete="off" type="password" id="key" placeholder="Optional session API key" aria-label="Session API key"></details>
 </aside></main>
-<svg id="pointer" width="29" height="35" viewBox="0 0 29 35"><path d="M1 1 L26 18 L15 19 L20 30 L14 33 L9 21 L2 28 Z" stroke="#fff" stroke-width="2" fill="#058873"/></svg>
+<div id="bubble" role="dialog" aria-label="Clarification" hidden><strong>One quick check</strong><p id="question"></p><div id="answers"></div></div>
+<svg id="pointer" width="42" height="42" viewBox="0 0 42 42" aria-hidden="true">
+<path d="M1 1 L22 11 L11 22 Z" stroke="white" stroke-width="2" fill="#087969"/>
+<g id="buddy"><rect x="8" y="7" width="31" height="28" rx="13" stroke="white" stroke-width="2" fill="#087969"/>
+<g id="eyes" fill="white"><ellipse cx="18" cy="18" rx="2.4" ry="3.5"/><ellipse cx="29" cy="18" rx="2.4" ry="3.5"/></g>
+<path d="M20 25 Q24 29 28 25" fill="none" stroke="#b7ffe6" stroke-width="2" stroke-linecap="round"/>
+<path d="M33 6 L35 1 M37 9 L41 6" stroke="#f4ae48" stroke-width="3" stroke-linecap="round"/></g></svg>
 </body></html>

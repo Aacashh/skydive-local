@@ -1,0 +1,86 @@
+{
+  "17": {
+    "metrics": {
+      "decisions": 12794,
+      "done": 1352,
+      "refreshes": 4352,
+      "retry_exhausted": 124,
+      "safe_handoff": 1524,
+      "solvable": 1476,
+      "verified_steps": 6794
+    },
+    "policy": {
+      "blocked0": "refresh",
+      "blocked1": "refresh",
+      "blocked2": "ask",
+      "revoked": "stop",
+      "unclear": "ask",
+      "unique": "apply"
+    }
+  },
+  "42": {
+    "metrics": {
+      "decisions": 12794,
+      "done": 1352,
+      "refreshes": 4352,
+      "retry_exhausted": 124,
+      "safe_handoff": 1524,
+      "solvable": 1476,
+      "verified_steps": 6794
+    },
+    "policy": {
+      "blocked0": "refresh",
+      "blocked1": "refresh",
+      "blocked2": "ask",
+      "revoked": "stop",
+      "unclear": "ask",
+      "unique": "apply"
+    }
+  },
+  "901": {
+    "metrics": {
+      "decisions": 12794,
+      "done": 1352,
+      "refreshes": 4352,
+      "retry_exhausted": 124,
+      "safe_handoff": 1524,
+      "solvable": 1476,
+      "verified_steps": 6794
+    },
+    "policy": {
+      "blocked0": "refresh",
+      "blocked1": "refresh",
+      "blocked2": "ask",
+      "revoked": "stop",
+      "unclear": "ask",
+      "unique": "apply"
+    }
+  },
+  "rules_0": {
+    "decisions": 5324,
+    "done": 367,
+    "refreshes": 0,
+    "safe_handoff": 827,
+    "solvable": 1476,
+    "unnecessary_handoff": 1806,
+    "verified_steps": 2691
+  },
+  "rules_1": {
+    "decisions": 8903,
+    "done": 730,
+    "refreshes": 2261,
+    "safe_handoff": 1103,
+    "solvable": 1476,
+    "unnecessary_handoff": 1167,
+    "verified_steps": 4372
+  },
+  "rules_2": {
+    "decisions": 12794,
+    "done": 1352,
+    "refreshes": 4352,
+    "retry_exhausted": 124,
+    "safe_handoff": 1524,
+    "solvable": 1476,
+    "verified_steps": 6794
+  }
+}

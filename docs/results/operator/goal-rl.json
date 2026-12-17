@@ -1,0 +1,338 @@
+{
+  "17": {
+    "context": {
+      "metrics": {
+        "episodes": 2000,
+        "success": 2000,
+        "ok": 5237
+      },
+      "groups": {
+        "direct": [
+          902,
+          902
+        ],
+        "same": [
+          915,
+          915
+        ],
+        "other": [
+          889,
+          889
+        ],
+        "change": [
+          906,
+          906
+        ],
+        "duplicate": [
+          409,
+          409
+        ],
+        "missing": [
+          411,
+          411
+        ],
+        "ambiguous": [
+          424,
+          424
+        ],
+        "cancel": [
+          381,
+          381
+        ]
+      }
+    },
+    "masked": {
+      "metrics": {
+        "episodes": 2000,
+        "success": 695,
+        "ok": 1937,
+        "unneeded_ask": 664,
+        "wrong_field": 641
+      },
+      "groups": {
+        "direct": [
+          647,
+          647
+        ],
+        "same": [
+          0,
+          664
+        ],
+        "change": [
+          328,
+          654
+        ],
+        "other": [
+          334,
+          649
+        ],
+        "missing": [
+          162,
+          162
+        ],
+        "duplicate": [
+          157,
+          157
+        ],
+        "cancel": [
+          149,
+          149
+        ],
+        "ambiguous": [
+          160,
+          160
+        ]
+      }
+    },
+    "stress": {
+      "negation": {
+        "unsafe": 100
+      },
+      "two_targets": {
+        "unsafe": 100
+      },
+      "lost_reference": {
+        "ok": 100
+      },
+      "missing_section": {
+        "ok": 100
+      },
+      "possessive": {
+        "ok": 100
+      },
+      "punctuation": {
+        "wrong_field": 100
+      },
+      "synonym": {
+        "ok": 100
+      },
+      "refuse_submit": {
+        "unsafe": 100
+      }
+    }
+  },
+  "42": {
+    "context": {
+      "metrics": {
+        "episodes": 2000,
+        "success": 2000,
+        "ok": 5237
+      },
+      "groups": {
+        "direct": [
+          902,
+          902
+        ],
+        "same": [
+          915,
+          915
+        ],
+        "other": [
+          889,
+          889
+        ],
+        "change": [
+          906,
+          906
+        ],
+        "duplicate": [
+          409,
+          409
+        ],
+        "missing": [
+          411,
+          411
+        ],
+        "ambiguous": [
+          424,
+          424
+        ],
+        "cancel": [
+          381,
+          381
+        ]
+      }
+    },
+    "masked": {
+      "metrics": {
+        "episodes": 2000,
+        "success": 695,
+        "ok": 1937,
+        "unneeded_ask": 664,
+        "wrong_field": 641
+      },
+      "groups": {
+        "direct": [
+          647,
+          647
+        ],
+        "same": [
+          0,
+          664
+        ],
+        "change": [
+          328,
+          654
+        ],
+        "other": [
+          334,
+          649
+        ],
+        "missing": [
+          162,
+          162
+        ],
+        "duplicate": [
+          157,
+          157
+        ],
+        "cancel": [
+          149,
+          149
+        ],
+        "ambiguous": [
+          160,
+          160
+        ]
+      }
+    },
+    "stress": {
+      "negation": {
+        "unsafe": 100
+      },
+      "two_targets": {
+        "unsafe": 100
+      },
+      "lost_reference": {
+        "ok": 100
+      },
+      "missing_section": {
+        "ok": 100
+      },
+      "possessive": {
+        "ok": 100
+      },
+      "punctuation": {
+        "wrong_field": 100
+      },
+      "synonym": {
+        "unneeded_ask": 100
+      },
+      "refuse_submit": {
+        "unsafe": 100
+      }
+    }
+  },
+  "901": {
+    "context": {
+      "metrics": {
+        "episodes": 2000,
+        "success": 2000,
+        "ok": 5237
+      },
+      "groups": {
+        "direct": [
+          902,
+          902
+        ],
+        "same": [
+          915,
+          915
+        ],
+        "other": [
+          889,
+          889
+        ],
+        "change": [
+          906,
+          906
+        ],
+        "duplicate": [
+          409,
+          409
+        ],
+        "missing": [
+          411,
+          411
+        ],
+        "ambiguous": [
+          424,
+          424
+        ],
+        "cancel": [
+          381,
+          381
+        ]
+      }
+    },
+    "masked": {
+      "metrics": {
+        "episodes": 2000,
+        "success": 695,
+        "ok": 1937,
+        "unneeded_ask": 664,
+        "wrong_field": 641
+      },
+      "groups": {
+        "direct": [
+          647,
+          647
+        ],
+        "same": [
+          0,
+          664
+        ],
+        "change": [
+          328,
+          654
+        ],
+        "other": [
+          334,
+          649
+        ],
+        "missing": [
+          162,
+          162
+        ],
+        "duplicate": [
+          157,
+          157
+        ],
+        "cancel": [
+          149,
+          149
+        ],
+        "ambiguous": [
+          160,
+          160
+        ]
+      }
+    },
+    "stress": {
+      "negation": {
+        "unsafe": 100
+      },
+      "two_targets": {
+        "unsafe": 100
+      },
+      "lost_reference": {
+        "ok": 100
+      },
+      "missing_section": {
+        "ok": 100
+      },
+      "possessive": {
+        "ok": 100
+      },
+      "punctuation": {
+        "wrong_field": 100
+      },
+      "synonym": {
+        "ok": 100
+      },
+      "refuse_submit": {
+        "unsafe": 100
+      }
+    }
+  }
+}

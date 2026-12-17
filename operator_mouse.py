@@ -46,10 +46,14 @@ class Mouse:
     def glide(self, token, end):
         start = self.xy
         n = max(6, min(25, ceil(dist(start, end)/24)))
+        # A shallow arc on approach only. Pen-down paths stay geometrically exact.
+        dx, dy = end[0]-start[0], end[1]-start[1]
+        bend = min(.09, 36 / max(1, dist(start,end)))
         for i in range(1, n+1):
             u = i/n
             t = u*u*(3-2*u)
-            self.point(token, *(a+(b-a)*t for a,b in zip(start, end)))
+            arc = bend*4*t*(1-t)
+            self.point(token, max(1, start[0]+dx*t-dy*arc), max(1, start[1]+dy*t+dx*arc))
 
     def execute(self, step, token):
         page = self.page

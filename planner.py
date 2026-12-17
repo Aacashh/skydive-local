@@ -6,10 +6,17 @@ import re
 
 from draft import START, resolve
 from drawing import edit, COLORS, SHAPES
+from stream_plan import read_stream
 
 FIELDS = tuple(dict(START))
 MODEL = "mistral-small-latest"
 OPS = ["set", "copy", "task", "note", "draw", "stroke", "color", "move"]
+
+
+class Clarify(ValueError):
+    def __init__(self, question, options):
+        super().__init__(question)
+        self.options = options
 SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["question", "actions"],
     "properties": {"question": {"type": "string"}, "actions": {
@@ -169,27 +176,33 @@ def compile_plan(actions, state, last=None):
     return steps
 
 
-def cloud(text, key, last, state, history):
+def cloud(text, key, last, state, history, publish=None, cancelled=lambda: False):
     if not key or not key.isascii() or not key.isprintable() or " " in key:
         raise ValueError("Configure a Mistral API key before using cloud planning.")
     context = dict(last=last, recent=history[-6:], canvas=state["canvas"], request=text)
     system, schema = planning_format(text)
-    body = dict(model=MODEL, temperature=0, max_tokens=2400,
-                messages=[dict(role="system", content=system),
+    body = dict(model=MODEL, temperature=0, max_tokens=2400, stream=publish is not None,
+                messages=[dict(role="system", content=system+" Put question first. Be concise."),
                           dict(role="user", content=json.dumps(context))],
                 response_format=dict(type="json_schema", json_schema=dict(name="plan", strict=True, schema=schema)))
     conn = HTTPSConnection("api.mistral.ai", timeout=25)
     try:
+        if cancelled():
+            raise ValueError
         conn.request("POST", "/v1/chat/completions", json.dumps(body).encode(),
                      {"Authorization": "Bearer "+key, "Content-Type": "application/json"})
         response = conn.getresponse()
         if response.status != 200:
             raise RuntimeError(f"Mistral returned HTTP {response.status}. Check key or retry locally.")
-        data = json.loads(response.read(100000))
-        choice = data["choices"][0]
-        if choice["finish_reason"] != "stop":
-            raise ValueError
-        plan = json.loads(choice["message"]["content"])
+        if publish:
+            # Custom art needs the complete bounding box before fitting the drawing.
+            plan = read_stream(response, publish if system != ART_SYSTEM else lambda _: None, cancelled)
+        else:
+            data = json.loads(response.read(100000))
+            choice = data["choices"][0]
+            if choice["finish_reason"] != "stop":
+                raise ValueError
+            plan = json.loads(choice["message"]["content"])
         if (not isinstance(plan, dict) or set(plan) != {"actions", "question"}
                 or type(plan["question"]) is not str or not isinstance(plan["actions"], list)
                 or any(not isinstance(a, dict) for a in plan["actions"])):
@@ -206,15 +219,43 @@ def cloud(text, key, last, state, history):
     return actions
 
 
-def plan(text, state, last=None, history=(), route="local", key=""):
+def plan(text, state, last=None, history=(), route="local", key="", progress=None, cancelled=lambda: False):
     if not text.strip() or len(text) > 1800 or route not in ("local", "auto", "cloud"):
         raise ValueError("Enter a request of up to 1,800 characters.")
+    # A cloud fallback must not turn a negation or a choice into permission.
+    normalized = text.lower().replace("’", "'")
+    if re.search(r"\b(?:do not|don't|dont|never|not|cancel|stop|abort|submit|delete|send)\b", normalized):
+        raise Clarify("I paused because this includes a stop, restriction or external action. Which local edit should I make?", {})
+    if re.search(r"\b(?:or|either)\b", normalized):
+        raise Clarify("I see more than one option. Which one should I use?", {})
     parts = re.split(r"(?:[;\n]+|,?\s+(?:and then|then|and)\s+|,\s+(?=(?:set|change|draw|add|make|move)\b))",
                      text.strip(), flags=re.I)
+    for i, part in enumerate(parts):
+        match = re.fullmatch(r"(?:please )?(?:set|change|update) (?:my |the )?(city|postal code|zip|pin) to (.+)",
+                             part.strip(), re.I)
+        if match:
+            options = {}
+            for scope in ("Shipping", "Billing"):
+                revised = parts.copy()
+                revised[i] = f"Set {scope} {match[1]} to {match[2]}"
+                options[scope] = " then ".join(revised)
+            raise Clarify("Which address should I change?", options)
+        if re.search(r"\b(?:move|paint|color|make|change) (?:the )?window\b", part, re.I):
+            raise Clarify("Which window do you mean?", {
+                side: " then ".join(parts[:i]+[re.sub(r"\bwindow\b",side.lower()+" window",part,flags=re.I)]+parts[i+1:])
+                for side in ("Left","Right")})
     if route == "local" or (route == "auto" and len(parts) <= 3 and len(text) <= 180):
         try:
             return "Local", compile_plan(parts, state, last)
         except ValueError:
             if route == "local":
                 raise
-    return MODEL, compile_plan(cloud(text, key, last, state, history), state, last)
+    def partial(items):
+        try:
+            prefix = compile_plan(items, state, last)
+        except (ValueError, TypeError, KeyError):
+            return
+        if not cancelled():
+            progress(prefix)
+    actions = cloud(text, key, last, state, history, partial if progress else None, cancelled)
+    return MODEL, compile_plan(actions, state, last)

@@ -3,10 +3,13 @@ from threading import Event
 from pathlib import Path
 from time import monotonic
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
 
 from aakashdive import Session, open_workspace
+from planner import action
+from operator_mouse import Interrupted
 
 
 def check():
@@ -41,6 +44,97 @@ def check():
             request(text)
             wait("idle")
             print("Verified", text, flush=True)
+
+        page.fill("#request","Set city to York")
+        page.click("#preview")
+        wait("idle",4)
+        assert page.locator("#bubble").is_visible()
+        page.screenshot(path="runs/clarification.png")
+        page.get_by_role("button",name="Shipping",exact=True).click()
+        wait("review")
+        assert "Shipping city" in page.inner_text("#plan")
+        page.click("#sheetToggle")
+        assert not page.locator("#sheet").is_visible()
+        page.click("#sheetToggle")
+        page.click("#cancel")
+
+        release = Event()
+        def slow_planner(text, key, last, state, history, publish, cancelled):
+            first = action("set","Shipping city","London")
+            publish([first])
+            release.wait(15)
+            return [first,action("note",value="One note")]
+        with patch("planner.cloud",slow_planner):
+            page.select_option("#route","cloud")
+            page.fill("#request","Plan two edits")
+            page.click("#preview")
+            for _ in range(10):
+                session.tick()
+                if page.is_visible("#first"):
+                    break
+                page.wait_for_timeout(20)
+            assert page.is_disabled("#run")
+            page.click("#first")
+            session.tick()
+            assert session.state["Shipping city"] == "London" and session.state["Notes"] == ""
+            release.set()
+            wait("review")
+            assert len(session.steps) == 1 and session.steps[0]["key"] == "Notes"
+            page.click("#cancel")
+            page.select_option("#route","local")
+        print("Passed delayed streaming, scoped approval and clarification",flush=True)
+
+        late, waiting = Event(), Event()
+        def stale_planner(text, key, last, state, history, publish, cancelled):
+            waiting.set()
+            late.wait(5)
+            return [action("task",value="Late response")]
+        with patch("planner.cloud",stale_planner):
+            page.select_option("#route","cloud")
+            page.fill("#request","Old instruction")
+            page.click("#preview")
+            session.tick()
+            assert waiting.wait(2)
+            page.click("#cancel")
+            page.select_option("#route","local")
+            page.fill("#request","Draw a star")
+            page.click("#preview")
+            session.tick()
+            late.set()
+            wait("review")
+            assert len(session.steps)==1 and session.steps[0]["key"]=="star"
+            page.click("#cancel")
+
+        request("Set billing city to York")
+        page.evaluate("() => {controls['Billing city'].style.display='none'}")
+        for _ in range(3):
+            session.tick()
+        assert page.locator("#bubble").is_visible() and session.state["Billing city"] == "Bristol"
+        page.evaluate("() => {controls['Billing city'].style.display=''}")
+        page.click("#answers button")
+        request("Set billing city to York")
+        page.evaluate("() => {controls['Billing city'].style.display='none'}")
+        session.tick()
+        page.evaluate("() => {controls['Billing city'].style.display=''}")
+        wait("idle")
+        assert session.state["Billing city"] == "York"
+        page.evaluate("() => {counts.down=counts.up=counts.move=0}")
+        print("Passed retry cap and target recovery",flush=True)
+        request("Add task Book tickets")
+        execute = session.mouse.execute
+        def lost_ack(step, token):
+            execute(step, token)
+            raise Interrupted
+        with patch.object(session.mouse, "execute", lost_ack):
+            session.tick()
+        assert session.state["Tasks"] == "Book tickets"
+        assert session.history[-1]["key"] == "Tasks"
+        page.click("#undo")
+        wait("review")
+        page.click("#run")
+        wait("idle")
+        assert not session.state["Tasks"]
+        page.evaluate("() => {counts.down=counts.up=counts.move=0}")
 
         run("Draw a house then add a tree and draw a sun")
         assert len(session.state["canvas"]) == 8
@@ -80,6 +174,14 @@ def check():
         page.click("#run")
         wait("idle")
         assert "star" in session.state["canvas"]
+        request("Draw a square")
+        page.evaluate("""() => board.addEventListener('pointerdown', () => {
+          document.dispatchEvent(new PointerEvent('pointermove',{clientX:2,clientY:1,bubbles:true}));
+        },{once:true})""")
+        session.tick()
+        wait("paused")
+        page.click("#cancel")
+        assert "square" not in session.state["canvas"]
         before = session.state
         request("Draw a circle")
         page.evaluate("() => board.addEventListener('pointerdown', () => setTimeout(stop,40), {once:true})")
@@ -87,7 +189,17 @@ def check():
         assert not session.tick()
         assert page.evaluate("() => snapshot()") == before
         print("Passed pause, resume, stop, memory and undo", page.evaluate("() => counts"))
+        assert page.evaluate("() => counts.down === counts.up")
         browser.close()
+
+        browser, page = open_workspace(driver, headless=True)
+        session = Session(page, Event(), Path(temp))
+        request("Set billing city to York")
+        page.evaluate("() => {controls['Shipping city'].value='Unexpected'}")
+        assert not session.tick() and session.stopped.is_set()
+        assert page.evaluate("() => mode === 'stopped' && controls['Billing city'].value === 'Bristol'")
+        browser.close()
+        print("Passed stale response rejection and unexpected state Stop",flush=True)
 
 
 if __name__ == "__main__":

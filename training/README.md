@@ -2,6 +2,8 @@
 
 See [AakashDive DOM operator experiments](../docs/results/operator/README.md) for the latest stateful browser work, Colab runs and model selection.
 
+The [recovery and goal-selection report](../docs/results/operator/recovery.md) covers three-seed CPU reinforcement learning runs, the memory ablation, streaming timings and failure cases.
+
 The [matched selection and refusal experiment](../docs/results/contrast-v1/README.md) includes 800 new examples, per-pair evaluation and an optional exact expected reward update. The [speech review](../docs/results/voice-dev/README.md) explains why retraining the visual selector is separate from improving the current app.
 
 For the correction-focused batched pilot and local adapter comparison see [Visual grounding pilot](GROUNDING.md).
