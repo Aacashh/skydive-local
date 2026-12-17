@@ -1,0 +1,17 @@
+{
+  "model": {
+    "repo": "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26",
+    "revision": "672fbf1b30579d6585301139bb363f42a0ad4a24",
+    "files": {
+      "encoder": "563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1",
+      "decoder": "98da299f471e38bb4e1a8df579b8cc9122d6039576a77e357b3c60f17dd83b02",
+      "joiner": "d944208d660d67c8d72cd2acaeac971fa5ceb8c80e76c1968148846fedd6e297",
+      "tokens_git_blob": "b4d1bf82e68de1354f2a3f5fd51094d61d65c77c"
+    }
+  },
+  "ollama": {
+    "tag": "qwen3.5:4b",
+    "model_digest": "a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50",
+    "projector_digest": "e56a899b1540860385465756dd308c84417410b94dbc1c380adffd20a921ca60"
+  }
+}

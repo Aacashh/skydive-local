@@ -1,0 +1,6776 @@
+{
+  "config": {
+    "trials": 12,
+    "seed": 17,
+    "hz": 10,
+    "min_ram_mib": 665,
+    "timeout": 300,
+    "output": "runs\\combined-20261217"
+  },
+  "trials": [
+    {
+      "request_start": 141012.1501695,
+      "request_end": 141012.8184069,
+      "first_content_ms": 590.441,
+      "vision_request_ms": 668.237,
+      "ollama_load_ms": 7.2782,
+      "ollama_prompt_ms": 527.731,
+      "ollama_decode_ms": 77.54,
+      "prompt_tokens": 152,
+      "output_tokens": 5,
+      "done_reason": "stop",
+      "overlapping_asr_steps": 1,
+      "overlapping_asr_compute_ms": 21.902,
+      "case": 0,
+      "arm": "crop384-choice",
+      "expected": "A",
+      "answer": "UNSURE",
+      "raw_answer": "\"UNSURE\"",
+      "target": "Coffee",
+      "transcript": "FIND THE WORD COFFEE",
+      "dimensions": [
+        384,
+        226
+      ],
+      "png_bytes": 23271,
+      "target_in_transcript": true,
+      "capture_ms": 2.957,
+      "frame_wait_ms": 14.23,
+      "image_encode_ms": 3.501,
+      "frame_number": 436,
+      "stt_decode_ms": 149.801,
+      "asr_flush_ms": 20.528,
+      "first_partial_ms": 819.577,
+      "audio_ms": 2099.25,
+      "audio_end_to_first_content_ms": 629.87,
+      "audio_end_to_answer_ms": 707.666,
+      "audio_start_to_answer_ms": 2816.825
+    },
+    {
+      "request_start": 141015.1367386,
+      "request_end": 141016.0904977,
+      "first_content_ms": 590.1,
+      "vision_request_ms": 953.759,
+      "ollama_load_ms": 8.266,
+      "ollama_prompt_ms": 550.244,
+      "ollama_decode_ms": 356.072,
+      "prompt_tokens": 155,
+      "output_tokens": 20,
+      "done_reason": "stop",
+      "overlapping_asr_steps": 2,
+      "overlapping_asr_compute_ms": 43.553,
+      "case": 0,
+      "arm": "crop384-object",
+      "expected": "A",
+      "answer": "A",
+      "raw_answer": "{\n  \"operation\": \"locate\",\n  \"target\": \"A\"\n}",
+      "target": "Coffee",
+      "transcript": "FIND THE WORD COFFEE",
+      "dimensions": [
+        384,
+        226
+      ],
+      "png_bytes": 23271,
+      "target_in_transcript": true,
+      "capture_ms": 2.842,
+      "frame_wait_ms": 54.66,
+      "image_encode_ms": 3.383,
+      "frame_number": 463,
+      "stt_decode_ms": 150.98,
+      "asr_flush_ms": 21.466,
+      "first_partial_ms": 821.113,
+      "audio_ms": 2099.25,
+      "audio_end_to_first_content_ms": 670.838,
+      "audio_end_to_answer_ms": 1034.497,
+      "audio_start_to_answer_ms": 3136.44
+    },
+    {
+      "request_start": 141018.4139944,
+      "request_end": 141019.2996486,
+      "first_content_ms": 845.259,
+      "vision_request_ms": 885.654,
+      "ollama_load_ms": 7.2976,
+      "ollama_prompt_ms": 772.861,
+      "ollama_decode_ms": 40.146,
+      "prompt_tokens": 348,
+      "output_tokens": 3,
+      "done_reason": "stop",
+      "overlapping_asr_steps": 2,
+      "overlapping_asr_compute_ms": 45.362,
+      "case": 0,
+      "arm": "window640-choice",
+      "expected": "A",
+      "answer": "A",
+      "raw_answer": "\"A\"",
+      "target": "Coffee",
+      "transcript": "FIND THE WORD COFFEE",
+      "dimensions": [
+        640,
+        440
+      ],
+      "png_bytes": 17996,
+      "target_in_transcript": true,
+      "capture_ms": 3.176,
+      "frame_wait_ms": 64.257,
+      "image_encode_ms": 2.97,
+      "frame_number": 493,
+      "stt_decode_ms": 147.261,
+      "asr_flush_ms": 24.259,
+      "first_partial_ms": 819.871,
+      "audio_ms": 2099.25,
+      "audio_end_to_first_content_ms": 938.2,
+      "audio_end_to_answer_ms": 978.595,
+      "audio_start_to_answer_ms": 3078.442
+    },
+    {
+      "request_start": 141021.6343895,
+      "request_end": 141022.312158,
+      "first_content_ms": 635.243,
+      "vision_request_ms": 677.768,
+      "ollama_load_ms": 9.7367,
+      "ollama_prompt_ms": 585.881,
+      "ollama_decode_ms": 42.341,
+      "prompt_tokens": 152,
+      "output_tokens": 3,
+      "done_reason": "stop",
+      "overlapping_asr_steps": 1,
+      "overlapping_asr_compute_ms": 41.376,
+      "case": 1,
+      "arm": "crop384-choice",
+      "expected": "B",
+      "answer": "B",
+      "raw_answer": "\"B\"",
+      "target": "Garden",
+      "transcript": "FIND THE WORD GARDEN",
+      "dimensions": [
+        384,
+        226
+      ],
+      "png_bytes": 24671,
+      "target_in_transcript": true,
+      "capture_ms": 3.621,
+      "frame_wait_ms": 99.621,
+      "image_encode_ms": 3.706,
+      "frame_number": 522,
+      "stt_decode_ms": 228.473,
+      "asr_flush_ms": 65.373,
+      "first_partial_ms": 840.936,
+      "audio_ms": 2049.188,
+      "audio_end_to_first_content_ms": 805.167,
+      "audio_end_to_answer_ms": 847.693,
+      "audio_start_to_answer_ms": 2897.496
+    }
+  ],
+  "vision_warmup": {
+    "crop384-choice": {
+      "request_start": 140982.8026362,
+      "request_end": 141009.0812993,
+      "first_content_ms": 26199.229,
+      "vision_request_ms": 26278.663,
+      "ollama_load_ms": 9.4883,
+      "ollama_prompt_ms": 26123.877,
+      "ollama_decode_ms": 84.42,
+      "prompt_tokens": 124,
+      "output_tokens": 3,
+      "done_reason": "stop",
+      "overlapping_asr_steps": 81,
+      "overlapping_asr_compute_ms": 1878.435,
+      "dimensions": [
+        384,
+        226
+      ],
+      "png_bytes": 20942,
+      "encode_ms": 1437.22,
+      "answer": "\"A\""
+    },
+    "window640-choice": {
+      "request_start": 141009.255268,
+      "request_end": 141009.9173333,
+      "first_content_ms": 580.347,
+      "vision_request_ms": 662.065,
+      "ollama_load_ms": 6.7116,
+      "ollama_prompt_ms": 520.743,
+      "ollama_decode_ms": 81.93,
+      "prompt_tokens": 320,
+      "output_tokens": 3,
+      "done_reason": "stop",
+      "overlapping_asr_steps": 1,
+      "overlapping_asr_compute_ms": 26.414,
+      "dimensions": [
+        640,
+        440
+      ],
+      "png_bytes": 17557,
+      "encode_ms": 5.808,
+      "answer": "\"A\""
+    }
+  },
+  "asr_load_ms": 3489.467,
+  "ollama_server_ready_ms": 6966.016,
+  "ollama_version": "0.40.22",
+  "model_manifest_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+  "capture_size": [
+    640,
+    440
+  ],
+  "cold_text": {
+    "request_start": 140974.0793532,
+    "request_end": 140981.2657731,
+    "first_content_ms": 7162.441,
+    "vision_request_ms": 7186.42,
+    "ollama_load_ms": 6812.6619,
+    "ollama_prompt_ms": 309.688,
+    "ollama_decode_ms": 26.634,
+    "prompt_tokens": 16,
+    "output_tokens": 2,
+    "done_reason": "stop",
+    "overlapping_asr_steps": 21,
+    "overlapping_asr_compute_ms": 516.928
+  },
+  "ollama_residency": [
+    {
+      "name": "qwen3.5:4b",
+      "model": "qwen3.5:4b",
+      "size": 3071289588,
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen35",
+        "families": [
+          "qwen35"
+        ],
+        "parameter_size": "4.2B",
+        "quantization_level": "Q4_K_M"
+      },
+      "expires_at": "2026-12-17T12:45:17.1319479+05:30",
+      "size_vram": 3071289588,
+      "context_length": 2048,
+      "runner": "llamacpp"
+    }
+  ],
+  "capture_samples_ms": [
+    3.126,
+    3.556,
+    3.385,
+    3.546,
+    3.111,
+    18.893,
+    3.047,
+    5.146,
+    3.135,
+    2.823,
+    3.45,
+    3.426,
+    3.852,
+    15.745,
+    3.081,
+    4.219,
+    3.368,
+    3.764,
+    3.682,
+    3.231,
+    3.966,
+    15.646,
+    4.057,
+    3.498,
+    3.467,
+    3.13,
+    2.842,
+    3.287,
+    2.955,
+    17.151,
+    3.134,
+    3.431,
+    3.722,
+    3.206,
+    2.876,
+    2.963,
+    4.464,
+    17.545,
+    3.308,
+    3.264,
+    3.091,
+    2.883,
+    3.914,
+    4.002,
+    3.754,
+    16.342,
+    3.337,
+    3.312,
+    3.047,
+    3.363,
+    3.802,
+    3.7,
+    3.233,
+    16.294,
+    3.502,
+    5.092,
+    3.176,
+    3.47,
+    3.492,
+    3.685,
+    2.701,
+    4.056,
+    19.301,
+    2.999,
+    3.004,
+    2.908,
+    3.064,
+    3.087,
+    5.004,
+    6.185,
+    19.829,
+    3.448,
+    5.016,
+    3.498,
+    3.566,
+    3.971,
+    4.279,
+    5.265,
+    4.16,
+    3.623,
+    4.139,
+    4.103,
+    3.3,
+    5.259,
+    5.31,
+    3.621,
+    3.347,
+    3.538,
+    3.013,
+    4.434,
+    6.665,
+    4.113,
+    4.36,
+    3.427,
+    5.805
+  ],
+  "unloaded_at_ms": 59354.057,
+  "gpu_samples": [
+    [
+      82.139,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      190.293,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      300.451,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      410.546,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      519.755,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      629.463,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      738.414,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      848.03,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      959.017,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      1068.536,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      1175.86,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      1284.423,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      1392.752,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      1501.507,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      1610.52,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      1719.046,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      1826.922,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      1934.526,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      2042.699,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      2152.856,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      2260.122,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      2369.134,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      2479.884,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      2589.494,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      2698.046,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      2808.223,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      2917.056,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      3027.257,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      3136.298,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      3247.235,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      3355.618,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      3466.185,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      3576.342,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      3684.26,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      3792.901,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      3902.509,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      4009.771,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      4117.893,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      4225.13,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      4332.813,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      4440.022,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      4549.825,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      4659.649,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      274,
+      5682
+    ],
+    [
+      4767.641,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      283,
+      5672
+    ],
+    [
+      4878.022,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      4987.631,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      5095.456,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      5204.958,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      5315.035,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      304,
+      5652
+    ],
+    [
+      5425.698,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      370,
+      5586
+    ],
+    [
+      5536.509,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      5644.908,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      5754.78,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      304,
+      5652
+    ],
+    [
+      5863.854,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      5974.413,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      6082.774,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      6190.602,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      6300.095,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      6409.074,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      6517.788,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      6625.428,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      6732.595,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      6842.292,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      304,
+      5652
+    ],
+    [
+      6951.138,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      7058.494,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      7166.394,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      7275.285,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      370,
+      5586
+    ],
+    [
+      7384.405,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      7492.972,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      7603.217,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      7711.11,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      7819.508,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      7927.954,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      8039.639,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      8148.666,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      8257.724,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      8366.361,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      8474.856,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      8584.728,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      8694.631,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      8803.019,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      8910.675,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      9019.844,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      9128.764,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      9236.785,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      9344.96,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      9453.394,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      9561.013,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      9670.131,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      9778.9,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      9888.702,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      9996.952,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      311,
+      5645
+    ],
+    [
+      10106.754,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      444,
+      5512
+    ],
+    [
+      10214.877,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      10321.638,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      10429.875,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      307,
+      5649
+    ],
+    [
+      10539.923,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      418,
+      5538
+    ],
+    [
+      10648.787,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      10756.832,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      10865.814,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      10974.573,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      11082.931,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      11191.344,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      11301.093,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      301,
+      5655
+    ],
+    [
+      11420.864,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      11517.524,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      11627.668,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      11736.897,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      11845.954,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      11953.787,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      295,
+      5661
+    ],
+    [
+      12062.448,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      370,
+      5586
+    ],
+    [
+      12186.534,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      370,
+      5586
+    ],
+    [
+      12280.456,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      370,
+      5586
+    ],
+    [
+      12388.018,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      370,
+      5586
+    ],
+    [
+      12498.885,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      370,
+      5586
+    ],
+    [
+      12606.674,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      370,
+      5586
+    ],
+    [
+      12716.247,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      370,
+      5586
+    ],
+    [
+      12824.984,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      370,
+      5586
+    ],
+    [
+      12934.118,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      1586,
+      4370
+    ],
+    [
+      13056.955,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      13151.551,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      13261.197,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      13371.191,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      13477.493,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      13587.106,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      13694.82,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      13806.503,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      13926.182,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      14022.082,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      14131.016,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      14239.136,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      14349.06,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      14457.06,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      14567.666,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      14676.027,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      14796.95,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      14892.326,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      15001.173,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      15108.628,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      15216.628,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      15322.296,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      15429.522,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      15539.251,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      15658.981,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      15756.468,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      15863.674,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      15973.865,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      2886,
+      3070
+    ],
+    [
+      16081.393,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3090,
+      2866
+    ],
+    [
+      16190.559,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3090,
+      2866
+    ],
+    [
+      16296.35,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3090,
+      2866
+    ],
+    [
+      16407.829,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3736,
+      2220
+    ],
+    [
+      16528.702,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3736,
+      2220
+    ],
+    [
+      16625.015,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3736,
+      2220
+    ],
+    [
+      16731.172,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3736,
+      2220
+    ],
+    [
+      16840.796,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3736,
+      2220
+    ],
+    [
+      16948.066,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3736,
+      2220
+    ],
+    [
+      17055.844,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3736,
+      2220
+    ],
+    [
+      17165.424,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3736,
+      2220
+    ],
+    [
+      17275.713,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3736,
+      2220
+    ],
+    [
+      17395.445,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3736,
+      2220
+    ],
+    [
+      17490.59,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3960,
+      1996
+    ],
+    [
+      17597.118,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      17705.201,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      17813.507,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      17922.218,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.239,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.267,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.274,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.28,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.286,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.292,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.298,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.304,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.311,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.317,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19201.323,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19225.406,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19332.622,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19457.539,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19549.887,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19659.341,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19767.796,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3970,
+      1986
+    ],
+    [
+      19877.825,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3986,
+      1970
+    ],
+    [
+      19987.114,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3986,
+      1970
+    ],
+    [
+      20096.114,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3986,
+      1970
+    ],
+    [
+      20205.355,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3986,
+      1970
+    ],
+    [
+      20328.791,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3986,
+      1970
+    ],
+    [
+      20426.542,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3986,
+      1970
+    ],
+    [
+      20535.832,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3990,
+      1966
+    ],
+    [
+      20646.634,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      20754.672,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      20865.181,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      20974.898,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      21083.913,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      21204.428,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      21301.802,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      21411.447,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      21520.048,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      21628.03,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      21737.013,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      21846.748,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      21957.094,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      22076.538,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      22172.207,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      22281.623,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      22390.42,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      22500.244,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      22609.189,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      22717.522,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      22827.73,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      22938.685,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      23044.285,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      23152.251,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      23263.14,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      23374.085,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      23483.838,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      23594.427,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      23703.3,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      23827.571,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      23918.247,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      24026.482,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      24135.995,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      24245.529,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      24354.765,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      24463.924,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      24572.865,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      24695.716,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      24791.934,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      24900.122,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      25009.036,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      25118.73,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      25228.958,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      25338.205,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      25445.662,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      25576.809,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      25663.9,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      25772.621,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      25883.533,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      25992.472,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      26102.593,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      26211.846,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      26321.527,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      26443.861,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      26540.451,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      26649.292,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      26756.837,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      26866.006,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      26976.239,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      27085.251,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      27195.945,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      27320.57,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      27414.046,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      27521.056,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      27629.154,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      27739.05,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      27848.658,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      27958.336,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      28068.975,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      28193.032,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      28288.183,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      28396.966,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      28506.85,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      28617.092,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      28724.675,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      28832.859,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      28944.717,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      29065.588,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      29160.696,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      29272.418,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      29382.719,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      29491.382,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      29600.922,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      29711.171,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      29820.889,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      29943.46,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      30035.601,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      30145.063,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      30253.946,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      30361.562,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      30468.86,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      30579.049,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      30688.847,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      30811.94,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      30910.222,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      31017.916,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      31125.445,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      31234.711,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      31342.452,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      31449.463,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      31561.115,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      31686.979,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      31778.482,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      31889.042,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      31999.677,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      32108.553,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      32217.317,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      32327.935,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      32440.477,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      32560.612,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      32652.88,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      32762.894,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      32872.409,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      32980.659,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      33089.257,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      33197.88,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      33307.021,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      33430.387,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      33524.122,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      33632.032,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      33741.365,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      33852.06,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      33960.176,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      34069.216,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      34177.73,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      34301.332,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      34395.768,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      34504.822,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      34613.024,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      34722.376,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      34832.738,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      34943.154,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      35052.038,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      35174.024,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      35271.185,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      35381.186,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      35489.225,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      35597.303,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      35706.157,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      35813.978,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      35923.003,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      36033.932,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      36143.258,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      36251.552,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      36359.102,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      36467.881,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      36575.897,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      36684.578,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3998,
+      1958
+    ],
+    [
+      36793.694,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4000,
+      1956
+    ],
+    [
+      36916.91,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      37011.694,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      37121.382,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      37230.418,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      37340.765,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      37448.995,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      37559.397,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      37667.93,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      37790.122,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      37885.667,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      37995.322,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      38103.696,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      38213.087,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      38321.693,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      38431.619,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      38542.632,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      38650.115,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      38760.63,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      38869.759,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      38979.435,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      39087.92,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      39197.479,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      39305.396,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      39415.411,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      39538.043,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      39635.181,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      39745.119,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      39854.576,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      39962.742,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      40071.249,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      40180.956,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      40289.58,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      40413.156,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      40507.199,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      40615.633,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      40725.805,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      40835.923,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      40944.331,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      41052.251,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      41161.801,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      41284.486,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      41379.682,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      41488.724,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      41599.292,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      41709.094,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      41819.356,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      41927.256,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      42036.155,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      42157.26,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      42253.189,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      42362.18,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      42471.321,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      42582.225,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      42688.869,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      42796.276,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      42904.349,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      43028.818,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      43123.635,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      43234.688,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      43342.983,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      43452.973,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      43561.679,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      43671.216,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      43780.611,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      43904.432,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      44000.37,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      44110.968,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      44220.017,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      44326.644,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      44435.291,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      44546.619,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      44655.567,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      44777.473,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      44872.531,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      44982.725,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      3999,
+      1957
+    ],
+    [
+      45090.613,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4051,
+      1905
+    ],
+    [
+      45200.52,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4051,
+      1905
+    ],
+    [
+      45310.916,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4051,
+      1905
+    ],
+    [
+      45420.65,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4051,
+      1905
+    ],
+    [
+      45533.746,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      45656.101,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      45747.399,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      45856.153,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      45965.385,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      46074.066,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      46181.842,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      46290.6,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      46398.446,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      46518.671,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      46616.8,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      46726.115,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      46836.162,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      46945.608,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      47054.288,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      47162.481,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      47270.502,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      47390.312,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      47486.137,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      47595.306,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      47703.5,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      47811.479,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      47920.089,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      48029.233,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      48141.22,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      48265.455,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      48363.449,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      48471.75,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      48581.177,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      48690.199,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      48800.202,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      48905.825,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      49018.115,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      49140.382,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      49233.097,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4053,
+      1903
+    ],
+    [
+      49339.528,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      49449.777,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      49558.695,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      49668.064,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      49776.329,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      49884.309,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      50005.888,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      50100.963,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      50210.767,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      50319.224,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      50428.862,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      50538.874,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      50648.09,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      50757.307,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      50879.763,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      50976.225,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      51084.655,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      51193.716,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      51303.29,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      51411.498,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      51519.503,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      51628.521,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      51752.111,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      51846.324,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4048,
+      1908
+    ],
+    [
+      51955.884,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      52064.529,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      52174.088,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      52281.667,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      52388.918,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      52499.504,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      52620.58,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      52716.729,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      52825.722,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      52932.611,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      53041.579,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      53152.135,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      53261.818,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      53368.259,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      53491.303,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      53589.333,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      53699.23,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      53811.406,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      53921.729,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      54031.208,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      54140.833,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      54250.018,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      54380.631,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      54467.3,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      54573.816,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      54683.989,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      54795.666,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      54905.006,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      55015.597,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      55127.098,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      55234.045,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      55343.409,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      55453.194,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      55565.25,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      55674.417,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      55784.058,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      55893.73,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      56004.596,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      56125.818,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      56221.963,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      56329.505,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      56440.533,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      56549.298,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      56660.863,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      56779.229,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      56875.475,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      56984.522,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      57092.143,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      57200.999,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      57310.46,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      57417.759,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      57550.054,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      57633.177,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      57741.409,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      57851.334,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      57958.915,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      58064.946,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      58184.747,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      58283.917,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      58392.154,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      58502.766,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      58606.572,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      58715.512,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      58817.524,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      58941.757,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      59067.667,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      4050,
+      1906
+    ],
+    [
+      59143.683,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      292,
+      5664
+    ],
+    [
+      59251.689,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      291,
+      5665
+    ],
+    [
+      59359.7,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      291,
+      5665
+    ],
+    [
+      59471.143,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      291,
+      5665
+    ],
+    [
+      59579.73,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      291,
+      5665
+    ],
+    [
+      59687.137,
+      "NVIDIA GeForce RTX 2060",
+      6144,
+      291,
+      5665
+    ]
+  ],
+  "ram_samples": [
+    [
+      11.791,
+      2615.32,
+      55.56
+    ],
+    [
+      113.964,
+      2575.33,
+      72.46
+    ],
+    [
+      221.789,
+      2562.0,
+      88.17
+    ],
+    [
+      331.012,
+      2465.82,
+      179.27
+    ],
+    [
+      441.094,
+      2454.7,
+      187.23
+    ],
+    [
+      550.508,
+      2448.32,
+      187.18
+    ],
+    [
+      662.279,
+      2445.12,
+      187.43
+    ],
+    [
+      768.447,
+      2447.31,
+      187.21
+    ],
+    [
+      879.693,
+      2437.11,
+      187.23
+    ],
+    [
+      990.326,
+      2437.12,
+      187.2
+    ],
+    [
+      1098.371,
+      2496.05,
+      187.2
+    ],
+    [
+      1208.657,
+      2485.25,
+      187.79
+    ],
+    [
+      1314.907,
+      2485.21,
+      187.29
+    ],
+    [
+      1426.154,
+      2546.82,
+      187.92
+    ],
+    [
+      1532.121,
+      2547.73,
+      187.3
+    ],
+    [
+      1644.229,
+      2548.56,
+      188.45
+    ],
+    [
+      1749.359,
+      2550.47,
+      188.11
+    ],
+    [
+      1857.578,
+      2553.37,
+      188.11
+    ],
+    [
+      1964.876,
+      2645.37,
+      88.66
+    ],
+    [
+      2073.919,
+      2570.33,
+      182.59
+    ],
+    [
+      2183.523,
+      2569.22,
+      190.93
+    ],
+    [
+      2290.866,
+      2553.9,
+      190.92
+    ],
+    [
+      2400.458,
+      2558.4,
+      190.9
+    ],
+    [
+      2512.899,
+      2572.73,
+      191.2
+    ],
+    [
+      2620.932,
+      2573.37,
+      190.89
+    ],
+    [
+      2728.938,
+      2572.92,
+      190.91
+    ],
+    [
+      2838.837,
+      2572.59,
+      190.93
+    ],
+    [
+      2947.554,
+      2569.55,
+      190.94
+    ],
+    [
+      3058.962,
+      2569.23,
+      190.95
+    ],
+    [
+      3168.726,
+      2593.54,
+      190.95
+    ],
+    [
+      3277.334,
+      2593.0,
+      190.95
+    ],
+    [
+      3389.293,
+      2592.45,
+      191.5
+    ],
+    [
+      3497.956,
+      2589.75,
+      193.76
+    ],
+    [
+      3609.117,
+      2588.97,
+      194.53
+    ],
+    [
+      3718.186,
+      2589.11,
+      195.19
+    ],
+    [
+      3825.033,
+      2600.09,
+      198.35
+    ],
+    [
+      3932.732,
+      2589.09,
+      198.35
+    ],
+    [
+      4040.539,
+      2589.7,
+      198.35
+    ],
+    [
+      4147.559,
+      2563.39,
+      198.35
+    ],
+    [
+      4257.824,
+      2548.89,
+      198.63
+    ],
+    [
+      4363.223,
+      2545.88,
+      198.36
+    ],
+    [
+      4471.45,
+      2517.9,
+      198.36
+    ],
+    [
+      4580.495,
+      2517.05,
+      198.36
+    ],
+    [
+      4691.64,
+      2497.46,
+      198.36
+    ],
+    [
+      4800.441,
+      2459.28,
+      198.67
+    ],
+    [
+      4909.063,
+      2452.72,
+      198.36
+    ],
+    [
+      5017.628,
+      2473.73,
+      198.36
+    ],
+    [
+      5126.291,
+      2567.73,
+      198.36
+    ],
+    [
+      5236.021,
+      2418.63,
+      198.36
+    ],
+    [
+      5346.602,
+      2329.94,
+      198.36
+    ],
+    [
+      5457.569,
+      2320.47,
+      198.36
+    ],
+    [
+      5568.795,
+      2594.01,
+      198.77
+    ],
+    [
+      5676.115,
+      2420.23,
+      198.36
+    ],
+    [
+      5788.079,
+      2321.93,
+      198.63
+    ],
+    [
+      5895.418,
+      2566.29,
+      198.36
+    ],
+    [
+      6007.191,
+      2579.7,
+      198.75
+    ],
+    [
+      6112.994,
+      2571.38,
+      198.36
+    ],
+    [
+      6221.551,
+      2535.17,
+      198.36
+    ],
+    [
+      6331.071,
+      2483.47,
+      198.36
+    ],
+    [
+      6439.751,
+      2459.11,
+      198.36
+    ],
+    [
+      6551.321,
+      2447.2,
+      198.71
+    ],
+    [
+      6655.766,
+      2569.39,
+      198.36
+    ],
+    [
+      6765.352,
+      2461.82,
+      198.7
+    ],
+    [
+      6873.861,
+      2360.2,
+      198.36
+    ],
+    [
+      6982.816,
+      2450.26,
+      198.36
+    ],
+    [
+      7089.238,
+      2611.4,
+      198.36
+    ],
+    [
+      7197.267,
+      2448.3,
+      198.36
+    ],
+    [
+      7306.403,
+      2416.86,
+      198.36
+    ],
+    [
+      7414.96,
+      2602.56,
+      198.36
+    ],
+    [
+      7526.56,
+      2595.75,
+      199.32
+    ],
+    [
+      7633.611,
+      2615.57,
+      198.36
+    ],
+    [
+      7742.371,
+      2615.98,
+      198.36
+    ],
+    [
+      7850.365,
+      2608.51,
+      198.36
+    ],
+    [
+      7962.193,
+      2608.26,
+      199.13
+    ],
+    [
+      8070.139,
+      2612.72,
+      198.36
+    ],
+    [
+      8183.014,
+      2599.55,
+      199.11
+    ],
+    [
+      8287.649,
+      2595.88,
+      198.36
+    ],
+    [
+      8396.876,
+      2569.14,
+      198.36
+    ],
+    [
+      8506.688,
+      2600.52,
+      198.36
+    ],
+    [
+      8616.029,
+      2593.57,
+      198.36
+    ],
+    [
+      8725.881,
+      2555.53,
+      198.36
+    ],
+    [
+      8833.916,
+      2593.14,
+      198.36
+    ],
+    [
+      8941.513,
+      2590.23,
+      198.36
+    ],
+    [
+      9053.081,
+      2590.61,
+      198.76
+    ],
+    [
+      9159.76,
+      2554.72,
+      198.36
+    ],
+    [
+      9267.452,
+      2599.47,
+      198.36
+    ],
+    [
+      9378.632,
+      2594.48,
+      198.88
+    ],
+    [
+      9484.096,
+      2587.73,
+      198.36
+    ],
+    [
+      9592.196,
+      2496.02,
+      198.36
+    ],
+    [
+      9701.834,
+      2240.94,
+      198.36
+    ],
+    [
+      9809.786,
+      2577.63,
+      198.36
+    ],
+    [
+      9919.213,
+      2279.94,
+      198.36
+    ],
+    [
+      10028.688,
+      2124.02,
+      198.36
+    ],
+    [
+      10137.122,
+      2089.89,
+      198.35
+    ],
+    [
+      10245.407,
+      2579.85,
+      198.35
+    ],
+    [
+      10353.139,
+      2330.5,
+      198.35
+    ],
+    [
+      10461.199,
+      2110.66,
+      198.35
+    ],
+    [
+      10570.563,
+      2107.7,
+      198.35
+    ],
+    [
+      10679.414,
+      2598.36,
+      198.43
+    ],
+    [
+      10804.901,
+      2491.63,
+      310.83
+    ],
+    [
+      10927.141,
+      2367.2,
+      426.64
+    ],
+    [
+      11051.581,
+      2470.13,
+      316.96
+    ],
+    [
+      11177.052,
+      2328.44,
+      471.97
+    ],
+    [
+      11298.467,
+      2279.13,
+      524.67
+    ],
+    [
+      11420.252,
+      2476.74,
+      341.67
+    ],
+    [
+      11546.291,
+      2269.67,
+      571.09
+    ],
+    [
+      11672.252,
+      2510.75,
+      311.73
+    ],
+    [
+      11798.679,
+      2507.93,
+      325.01
+    ],
+    [
+      11942.003,
+      2328.41,
+      473.6
+    ],
+    [
+      12059.195,
+      2207.25,
+      614.34
+    ],
+    [
+      12186.12,
+      2197.87,
+      631.06
+    ],
+    [
+      12309.123,
+      2162.8,
+      677.59
+    ],
+    [
+      12434.862,
+      2150.52,
+      688.38
+    ],
+    [
+      12557.494,
+      2190.83,
+      620.23
+    ],
+    [
+      12681.624,
+      2159.57,
+      659.41
+    ],
+    [
+      12805.929,
+      2148.49,
+      690.06
+    ],
+    [
+      12932.256,
+      2070.27,
+      762.1
+    ],
+    [
+      13056.414,
+      1615.53,
+      1198.3
+    ],
+    [
+      13191.307,
+      1625.47,
+      1198.3
+    ],
+    [
+      13312.114,
+      1621.3,
+      1198.32
+    ],
+    [
+      13431.61,
+      1625.88,
+      1198.32
+    ],
+    [
+      13554.682,
+      1599.25,
+      1198.34
+    ],
+    [
+      13681.747,
+      1581.39,
+      1198.34
+    ],
+    [
+      13806.876,
+      1544.55,
+      1197.68
+    ],
+    [
+      13925.741,
+      1524.74,
+      1197.68
+    ],
+    [
+      14056.215,
+      1528.84,
+      1197.69
+    ],
+    [
+      14175.387,
+      1516.66,
+      1197.69
+    ],
+    [
+      14299.879,
+      1505.07,
+      1197.7
+    ],
+    [
+      14423.324,
+      1458.76,
+      1197.7
+    ],
+    [
+      14551.287,
+      1446.98,
+      1197.71
+    ],
+    [
+      14674.394,
+      1448.66,
+      1197.71
+    ],
+    [
+      14796.399,
+      1456.04,
+      1197.71
+    ],
+    [
+      14922.053,
+      1438.43,
+      1197.72
+    ],
+    [
+      15046.347,
+      1428.98,
+      1197.72
+    ],
+    [
+      15168.991,
+      1404.85,
+      1197.73
+    ],
+    [
+      15293.678,
+      1424.47,
+      1197.73
+    ],
+    [
+      15416.22,
+      1348.3,
+      1193.75
+    ],
+    [
+      15539.554,
+      923.46,
+      1193.75
+    ],
+    [
+      15658.348,
+      923.54,
+      1193.77
+    ],
+    [
+      15784.211,
+      929.03,
+      1193.77
+    ],
+    [
+      15914.166,
+      1426.48,
+      1193.78
+    ],
+    [
+      16031.393,
+      1412.85,
+      1220.16
+    ],
+    [
+      16156.987,
+      1354.12,
+      1264.29
+    ],
+    [
+      16280.188,
+      1536.74,
+      1292.55
+    ],
+    [
+      16407.256,
+      1527.04,
+      1298.08
+    ],
+    [
+      16528.208,
+      1526.48,
+      1295.23
+    ],
+    [
+      16654.724,
+      1526.23,
+      1295.93
+    ],
+    [
+      16777.36,
+      1516.49,
+      1301.24
+    ],
+    [
+      16900.504,
+      1528.89,
+      1301.24
+    ],
+    [
+      17026.867,
+      1523.48,
+      1301.24
+    ],
+    [
+      17147.762,
+      1527.15,
+      1301.24
+    ],
+    [
+      17272.163,
+      1544.1,
+      1300.44
+    ],
+    [
+      17394.995,
+      1498.3,
+      1325.24
+    ],
+    [
+      17518.1,
+      1556.99,
+      1304.97
+    ],
+    [
+      17642.866,
+      1544.13,
+      1323.03
+    ],
+    [
+      17766.232,
+      1490.12,
+      1368.15
+    ],
+    [
+      17887.642,
+      1441.07,
+      1406.3
+    ],
+    [
+      18011.49,
+      1443.24,
+      1409.49
+    ],
+    [
+      19202.999,
+      1432.62,
+      1410.46
+    ],
+    [
+      19328.615,
+      1439.53,
+      1411.09
+    ],
+    [
+      19457.206,
+      1440.8,
+      1411.86
+    ],
+    [
+      19579.22,
+      1376.54,
+      1473.12
+    ],
+    [
+      19702.289,
+      1367.98,
+      1489.98
+    ],
+    [
+      19827.251,
+      1368.41,
+      1489.03
+    ],
+    [
+      19955.787,
+      1352.92,
+      1505.24
+    ],
+    [
+      20076.951,
+      1339.68,
+      1509.59
+    ],
+    [
+      20201.125,
+      1345.66,
+      1510.71
+    ],
+    [
+      20328.391,
+      1355.71,
+      1512.58
+    ],
+    [
+      20455.01,
+      1357.0,
+      1514.85
+    ],
+    [
+      20579.966,
+      1333.84,
+      1540.51
+    ],
+    [
+      20704.667,
+      1310.11,
+      1567.58
+    ],
+    [
+      20829.423,
+      1283.31,
+      1584.94
+    ],
+    [
+      20957.433,
+      1266.98,
+      1603.96
+    ],
+    [
+      21080.511,
+      1250.74,
+      1618.68
+    ],
+    [
+      21203.909,
+      1236.93,
+      1632.95
+    ],
+    [
+      21329.996,
+      1226.2,
+      1647.69
+    ],
+    [
+      21454.678,
+      1214.04,
+      1662.03
+    ],
+    [
+      21581.482,
+      1203.95,
+      1674.74
+    ],
+    [
+      21702.422,
+      1170.0,
+      1710.52
+    ],
+    [
+      21828.921,
+      1145.5,
+      1735.21
+    ],
+    [
+      21953.427,
+      1141.68,
+      1737.95
+    ],
+    [
+      22076.054,
+      1135.47,
+      1741.74
+    ],
+    [
+      22205.399,
+      1123.49,
+      1741.27
+    ],
+    [
+      22326.544,
+      1122.8,
+      1741.27
+    ],
+    [
+      22453.366,
+      1121.16,
+      1742.27
+    ],
+    [
+      22579.076,
+      1113.19,
+      1744.21
+    ],
+    [
+      22699.093,
+      1115.16,
+      1744.28
+    ],
+    [
+      22824.308,
+      1117.57,
+      1746.98
+    ],
+    [
+      22953.066,
+      1117.5,
+      1748.09
+    ],
+    [
+      23072.961,
+      1118.7,
+      1747.48
+    ],
+    [
+      23199.192,
+      1115.91,
+      1747.61
+    ],
+    [
+      23319.822,
+      1116.19,
+      1748.71
+    ],
+    [
+      23447.83,
+      1116.98,
+      1753.95
+    ],
+    [
+      23571.579,
+      1117.64,
+      1753.95
+    ],
+    [
+      23696.042,
+      1117.65,
+      1753.95
+    ],
+    [
+      23824.558,
+      1117.64,
+      1753.95
+    ],
+    [
+      23945.996,
+      1117.77,
+      1753.95
+    ],
+    [
+      24077.921,
+      1112.19,
+      1753.95
+    ],
+    [
+      24197.694,
+      1111.16,
+      1753.95
+    ],
+    [
+      24320.539,
+      1111.48,
+      1753.95
+    ],
+    [
+      24446.266,
+      1105.35,
+      1753.96
+    ],
+    [
+      24571.738,
+      1108.06,
+      1754.8
+    ],
+    [
+      24695.225,
+      1108.2,
+      1754.8
+    ],
+    [
+      24818.903,
+      1108.21,
+      1754.87
+    ],
+    [
+      24944.006,
+      1108.21,
+      1755.15
+    ],
+    [
+      25070.002,
+      1108.39,
+      1758.2
+    ],
+    [
+      25194.641,
+      1096.3,
+      1760.04
+    ],
+    [
+      25320.838,
+      1079.33,
+      1790.57
+    ],
+    [
+      25443.82,
+      1050.97,
+      1815.41
+    ],
+    [
+      25577.365,
+      1046.58,
+      1815.41
+    ],
+    [
+      25692.857,
+      1042.7,
+      1815.67
+    ],
+    [
+      25815.658,
+      1040.88,
+      1815.67
+    ],
+    [
+      25943.068,
+      1035.07,
+      1816.12
+    ],
+    [
+      26072.314,
+      1028.63,
+      1816.33
+    ],
+    [
+      26193.425,
+      1017.54,
+      1816.12
+    ],
+    [
+      26318.357,
+      1020.41,
+      1816.12
+    ],
+    [
+      26443.048,
+      1013.68,
+      1816.12
+    ],
+    [
+      26574.32,
+      1091.54,
+      1714.11
+    ],
+    [
+      26698.777,
+      1069.3,
+      1736.34
+    ],
+    [
+      26821.072,
+      1098.04,
+      1739.98
+    ],
+    [
+      26942.539,
+      1089.95,
+      1743.64
+    ],
+    [
+      27067.362,
+      1083.4,
+      1744.38
+    ],
+    [
+      27194.852,
+      1078.56,
+      1744.38
+    ],
+    [
+      27320.016,
+      1074.42,
+      1744.81
+    ],
+    [
+      27443.184,
+      1070.47,
+      1745.25
+    ],
+    [
+      27566.296,
+      1066.3,
+      1746.96
+    ],
+    [
+      27688.8,
+      1058.8,
+      1749.96
+    ],
+    [
+      27814.572,
+      1055.86,
+      1750.08
+    ],
+    [
+      27940.777,
+      1052.05,
+      1750.18
+    ],
+    [
+      28066.652,
+      1047.73,
+      1750.5
+    ],
+    [
+      28192.707,
+      1044.55,
+      1750.59
+    ],
+    [
+      28318.443,
+      1040.12,
+      1752.31
+    ],
+    [
+      28442.227,
+      1032.63,
+      1757.05
+    ],
+    [
+      28567.596,
+      1040.62,
+      1757.05
+    ],
+    [
+      28690.783,
+      1039.27,
+      1757.05
+    ],
+    [
+      28817.198,
+      1031.03,
+      1757.05
+    ],
+    [
+      28945.065,
+      1020.3,
+      1757.05
+    ],
+    [
+      29064.835,
+      1023.31,
+      1757.05
+    ],
+    [
+      29190.01,
+      1013.37,
+      1757.05
+    ],
+    [
+      29319.374,
+      1015.51,
+      1757.05
+    ],
+    [
+      29445.244,
+      1007.42,
+      1757.87
+    ],
+    [
+      29566.671,
+      1005.82,
+      1757.91
+    ],
+    [
+      29697.999,
+      992.83,
+      1758.23
+    ],
+    [
+      29818.663,
+      995.12,
+      1757.97
+    ],
+    [
+      29943.062,
+      990.2,
+      1758.55
+    ],
+    [
+      30065.065,
+      990.24,
+      1761.05
+    ],
+    [
+      30190.243,
+      1019.87,
+      1763.09
+    ],
+    [
+      30313.602,
+      1003.04,
+      1788.92
+    ],
+    [
+      30437.408,
+      979.25,
+      1817.6
+    ],
+    [
+      30563.115,
+      973.86,
+      1818.16
+    ],
+    [
+      30686.924,
+      970.29,
+      1817.89
+    ],
+    [
+      30811.395,
+      966.32,
+      1817.89
+    ],
+    [
+      30938.027,
+      967.59,
+      1818.33
+    ],
+    [
+      31064.854,
+      945.27,
+      1818.33
+    ],
+    [
+      31187.047,
+      939.66,
+      1818.33
+    ],
+    [
+      31311.412,
+      951.72,
+      1818.34
+    ],
+    [
+      31432.617,
+      940.95,
+      1818.34
+    ],
+    [
+      31560.682,
+      1041.1,
+      1686.06
+    ],
+    [
+      31686.479,
+      1004.05,
+      1716.5
+    ],
+    [
+      31809.021,
+      994.03,
+      1718.8
+    ],
+    [
+      31934.971,
+      979.83,
+      1720.04
+    ],
+    [
+      32061.041,
+      974.43,
+      1721.42
+    ],
+    [
+      32184.603,
+      956.64,
+      1721.44
+    ],
+    [
+      32315.36,
+      973.46,
+      1723.57
+    ],
+    [
+      32439.867,
+      971.6,
+      1723.73
+    ],
+    [
+      32559.588,
+      971.11,
+      1724.3
+    ],
+    [
+      32682.818,
+      999.23,
+      1726.6
+    ],
+    [
+      32808.516,
+      1001.93,
+      1726.6
+    ],
+    [
+      32932.824,
+      991.02,
+      1726.6
+    ],
+    [
+      33059.007,
+      981.59,
+      1726.6
+    ],
+    [
+      33181.543,
+      966.11,
+      1726.6
+    ],
+    [
+      33303.674,
+      965.46,
+      1727.16
+    ],
+    [
+      33429.636,
+      976.85,
+      1727.16
+    ],
+    [
+      33552.689,
+      1026.82,
+      1727.7
+    ],
+    [
+      33680.404,
+      1028.76,
+      1731.14
+    ],
+    [
+      33800.904,
+      1020.91,
+      1753.24
+    ],
+    [
+      33927.394,
+      1073.47,
+      1753.27
+    ],
+    [
+      34054.216,
+      1117.86,
+      1711.49
+    ],
+    [
+      34174.789,
+      1112.0,
+      1720.09
+    ],
+    [
+      34300.702,
+      1110.63,
+      1721.37
+    ],
+    [
+      34424.869,
+      1110.71,
+      1722.65
+    ],
+    [
+      34549.812,
+      1110.37,
+      1723.38
+    ],
+    [
+      34675.978,
+      1101.91,
+      1724.83
+    ],
+    [
+      34799.808,
+      1103.76,
+      1725.03
+    ],
+    [
+      34924.439,
+      1103.95,
+      1726.31
+    ],
+    [
+      35048.67,
+      1106.96,
+      1727.82
+    ],
+    [
+      35173.706,
+      1108.26,
+      1727.82
+    ],
+    [
+      35298.103,
+      1126.48,
+      1727.82
+    ],
+    [
+      35429.659,
+      1114.52,
+      1728.57
+    ],
+    [
+      35547.176,
+      1114.64,
+      1728.42
+    ],
+    [
+      35674.258,
+      1120.0,
+      1728.84
+    ],
+    [
+      35794.568,
+      1120.11,
+      1731.4
+    ],
+    [
+      35920.12,
+      1102.09,
+      1753.88
+    ],
+    [
+      36046.498,
+      1102.13,
+      1753.95
+    ],
+    [
+      36170.373,
+      1142.95,
+      1694.15
+    ],
+    [
+      36300.362,
+      1122.48,
+      1718.78
+    ],
+    [
+      36424.735,
+      1114.2,
+      1720.55
+    ],
+    [
+      36543.149,
+      1135.67,
+      1720.55
+    ],
+    [
+      36666.806,
+      1136.04,
+      1721.68
+    ],
+    [
+      36793.316,
+      1112.11,
+      1723.73
+    ],
+    [
+      36916.395,
+      1110.43,
+      1723.92
+    ],
+    [
+      37040.842,
+      1108.22,
+      1726.6
+    ],
+    [
+      37165.304,
+      1107.95,
+      1726.6
+    ],
+    [
+      37290.581,
+      1098.15,
+      1726.6
+    ],
+    [
+      37414.411,
+      1099.11,
+      1726.6
+    ],
+    [
+      37541.12,
+      1099.93,
+      1726.6
+    ],
+    [
+      37666.308,
+      1099.01,
+      1726.61
+    ],
+    [
+      37789.791,
+      1100.62,
+      1729.42
+    ],
+    [
+      37915.415,
+      1090.51,
+      1746.06
+    ],
+    [
+      38041.12,
+      1088.09,
+      1749.16
+    ],
+    [
+      38162.725,
+      1116.07,
+      1699.41
+    ],
+    [
+      38288.262,
+      1101.18,
+      1717.31
+    ],
+    [
+      38412.408,
+      1100.95,
+      1718.35
+    ],
+    [
+      38542.196,
+      1101.4,
+      1719.46
+    ],
+    [
+      38662.341,
+      1104.22,
+      1721.05
+    ],
+    [
+      38789.453,
+      1105.14,
+      1722.01
+    ],
+    [
+      38917.872,
+      1108.2,
+      1724.05
+    ],
+    [
+      39038.215,
+      1106.96,
+      1723.82
+    ],
+    [
+      39161.909,
+      1106.71,
+      1723.82
+    ],
+    [
+      39286.381,
+      1098.81,
+      1724.16
+    ],
+    [
+      39411.779,
+      1099.38,
+      1724.77
+    ],
+    [
+      39537.366,
+      1100.02,
+      1736.5
+    ],
+    [
+      39663.769,
+      1092.02,
+      1742.01
+    ],
+    [
+      39792.759,
+      1113.66,
+      1714.06
+    ],
+    [
+      39913.341,
+      1098.05,
+      1716.78
+    ],
+    [
+      40036.984,
+      1104.37,
+      1717.29
+    ],
+    [
+      40167.697,
+      1095.73,
+      1718.8
+    ],
+    [
+      40286.501,
+      1098.84,
+      1719.3
+    ],
+    [
+      40412.692,
+      1097.71,
+      1721.3
+    ],
+    [
+      40534.49,
+      1097.85,
+      1721.52
+    ],
+    [
+      40663.047,
+      1098.01,
+      1722.04
+    ],
+    [
+      40786.63,
+      1098.98,
+      1721.87
+    ],
+    [
+      40909.595,
+      1098.98,
+      1722.79
+    ],
+    [
+      41033.923,
+      1096.89,
+      1731.41
+    ],
+    [
+      41159.7,
+      1089.73,
+      1736.72
+    ],
+    [
+      41283.621,
+      1099.61,
+      1714.72
+    ],
+    [
+      41410.82,
+      1098.93,
+      1717.75
+    ],
+    [
+      41533.286,
+      1100.19,
+      1718.95
+    ],
+    [
+      41657.897,
+      1100.45,
+      1720.24
+    ],
+    [
+      41784.751,
+      1098.55,
+      1720.76
+    ],
+    [
+      41909.606,
+      1100.65,
+      1722.61
+    ],
+    [
+      42034.288,
+      1099.77,
+      1722.78
+    ],
+    [
+      42156.805,
+      1100.55,
+      1722.78
+    ],
+    [
+      42282.076,
+      1090.58,
+      1723.05
+    ],
+    [
+      42407.819,
+      1092.33,
+      1725.21
+    ],
+    [
+      42531.264,
+      1091.59,
+      1737.79
+    ],
+    [
+      42655.764,
+      1114.24,
+      1694.11
+    ],
+    [
+      42777.332,
+      1100.68,
+      1714.7
+    ],
+    [
+      42902.244,
+      1098.23,
+      1716.26
+    ],
+    [
+      43028.434,
+      1103.07,
+      1717.8
+    ],
+    [
+      43151.86,
+      1103.79,
+      1718.23
+    ],
+    [
+      43285.75,
+      1129.73,
+      1720.03
+    ],
+    [
+      43407.378,
+      1187.12,
+      1720.03
+    ],
+    [
+      43533.728,
+      1226.27,
+      1720.05
+    ],
+    [
+      43654.934,
+      1246.53,
+      1720.15
+    ],
+    [
+      43777.213,
+      1244.55,
+      1720.95
+    ],
+    [
+      43903.974,
+      1230.58,
+      1733.13
+    ],
+    [
+      44029.314,
+      1250.47,
+      1694.88
+    ],
+    [
+      44154.709,
+      1234.67,
+      1713.27
+    ],
+    [
+      44278.253,
+      1215.66,
+      1715.1
+    ],
+    [
+      44401.073,
+      1218.45,
+      1716.2
+    ],
+    [
+      44526.344,
+      1218.48,
+      1717.96
+    ],
+    [
+      44652.091,
+      1220.07,
+      1717.96
+    ],
+    [
+      44776.901,
+      1219.94,
+      1718.49
+    ],
+    [
+      44900.497,
+      1220.49,
+      1727.07
+    ],
+    [
+      45028.128,
+      1307.98,
+      1617.27
+    ],
+    [
+      45149.397,
+      1373.96,
+      1544.57
+    ],
+    [
+      45278.011,
+      1374.65,
+      1544.57
+    ],
+    [
+      45400.961,
+      1375.16,
+      1544.57
+    ],
+    [
+      45533.353,
+      1373.97,
+      1547.5
+    ],
+    [
+      45655.52,
+      1334.12,
+      1610.3
+    ],
+    [
+      45777.546,
+      1353.97,
+      1596.47
+    ],
+    [
+      45901.857,
+      1351.8,
+      1597.55
+    ],
+    [
+      46023.441,
+      1276.53,
+      1662.58
+    ],
+    [
+      46147.367,
+      1272.66,
+      1662.58
+    ],
+    [
+      46273.041,
+      1276.77,
+      1663.93
+    ],
+    [
+      46396.203,
+      1232.15,
+      1707.93
+    ],
+    [
+      46518.141,
+      1192.64,
+      1732.41
+    ],
+    [
+      46647.716,
+      1209.43,
+      1725.0
+    ],
+    [
+      46768.329,
+      1211.55,
+      1725.02
+    ],
+    [
+      46895.563,
+      1216.96,
+      1726.1
+    ],
+    [
+      47023.15,
+      1219.13,
+      1727.13
+    ],
+    [
+      47144.593,
+      1218.37,
+      1726.1
+    ],
+    [
+      47267.33,
+      1220.28,
+      1726.1
+    ],
+    [
+      47390.012,
+      1222.11,
+      1726.1
+    ],
+    [
+      47513.38,
+      1222.76,
+      1726.1
+    ],
+    [
+      47638.274,
+      1220.23,
+      1726.1
+    ],
+    [
+      47769.825,
+      1215.68,
+      1726.1
+    ],
+    [
+      47886.619,
+      1218.8,
+      1726.1
+    ],
+    [
+      48010.478,
+      1218.31,
+      1726.1
+    ],
+    [
+      48137.955,
+      1219.01,
+      1726.1
+    ],
+    [
+      48265.055,
+      1214.93,
+      1726.93
+    ],
+    [
+      48387.688,
+      1216.79,
+      1726.1
+    ],
+    [
+      48512.614,
+      1217.93,
+      1726.1
+    ],
+    [
+      48637.314,
+      1218.59,
+      1726.1
+    ],
+    [
+      48765.084,
+      1219.61,
+      1726.1
+    ],
+    [
+      48893.869,
+      1162.18,
+      1782.72
+    ],
+    [
+      49011.707,
+      1162.77,
+      1783.8
+    ],
+    [
+      49137.074,
+      1162.77,
+      1784.73
+    ],
+    [
+      49260.417,
+      1153.85,
+      1783.95
+    ],
+    [
+      49385.315,
+      1092.29,
+      1845.55
+    ],
+    [
+      49513.831,
+      1102.24,
+      1834.7
+    ],
+    [
+      49632.812,
+      1109.41,
+      1833.62
+    ],
+    [
+      49757.622,
+      1121.35,
+      1834.7
+    ],
+    [
+      49880.789,
+      1122.21,
+      1834.7
+    ],
+    [
+      50005.591,
+      1125.33,
+      1834.7
+    ],
+    [
+      50130.352,
+      1126.04,
+      1834.7
+    ],
+    [
+      50254.006,
+      1110.5,
+      1834.7
+    ],
+    [
+      50377.116,
+      1110.62,
+      1834.7
+    ],
+    [
+      50504.288,
+      1110.81,
+      1834.7
+    ],
+    [
+      50627.543,
+      1111.28,
+      1834.7
+    ],
+    [
+      50755.863,
+      1112.65,
+      1834.7
+    ],
+    [
+      50879.465,
+      1110.69,
+      1834.7
+    ],
+    [
+      51003.341,
+      1119.76,
+      1834.7
+    ],
+    [
+      51127.629,
+      1115.0,
+      1834.7
+    ],
+    [
+      51251.864,
+      1115.37,
+      1834.7
+    ],
+    [
+      51377.759,
+      1115.55,
+      1834.7
+    ],
+    [
+      51500.568,
+      1103.39,
+      1834.69
+    ],
+    [
+      51625.438,
+      1105.26,
+      1834.69
+    ],
+    [
+      51751.821,
+      1106.66,
+      1834.69
+    ],
+    [
+      51874.234,
+      1150.96,
+      1782.64
+    ],
+    [
+      51999.31,
+      1152.78,
+      1783.72
+    ],
+    [
+      52124.999,
+      1154.75,
+      1783.72
+    ],
+    [
+      52253.529,
+      1140.27,
+      1783.78
+    ],
+    [
+      52373.128,
+      1092.36,
+      1844.44
+    ],
+    [
+      52495.648,
+      1100.37,
+      1836.87
+    ],
+    [
+      52619.989,
+      1100.2,
+      1836.87
+    ],
+    [
+      52744.859,
+      1109.91,
+      1836.87
+    ],
+    [
+      52868.081,
+      1110.97,
+      1836.87
+    ],
+    [
+      52993.124,
+      1111.77,
+      1835.79
+    ],
+    [
+      53115.127,
+      1110.13,
+      1836.87
+    ],
+    [
+      53241.283,
+      1096.89,
+      1836.87
+    ],
+    [
+      53365.286,
+      1098.93,
+      1836.87
+    ],
+    [
+      53490.901,
+      1101.34,
+      1836.87
+    ],
+    [
+      53616.324,
+      1103.69,
+      1836.87
+    ],
+    [
+      53743.345,
+      1106.21,
+      1836.87
+    ],
+    [
+      53873.325,
+      1102.93,
+      1837.52
+    ],
+    [
+      53996.144,
+      1103.28,
+      1836.87
+    ],
+    [
+      54123.431,
+      1103.06,
+      1836.87
+    ],
+    [
+      54247.955,
+      1090.32,
+      1836.87
+    ],
+    [
+      54380.968,
+      1088.23,
+      1836.87
+    ],
+    [
+      54497.655,
+      1086.43,
+      1836.87
+    ],
+    [
+      54618.208,
+      1085.47,
+      1836.87
+    ],
+    [
+      54745.432,
+      1071.48,
+      1836.87
+    ],
+    [
+      54869.771,
+      1064.37,
+      1836.87
+    ],
+    [
+      54999.687,
+      1069.93,
+      1836.87
+    ],
+    [
+      55126.495,
+      1007.73,
+      1894.94
+    ],
+    [
+      55248.663,
+      962.59,
+      1899.37
+    ],
+    [
+      55372.072,
+      966.14,
+      1899.37
+    ],
+    [
+      55497.032,
+      966.09,
+      1899.37
+    ],
+    [
+      55633.45,
+      965.98,
+      1896.15
+    ],
+    [
+      55755.111,
+      962.49,
+      1896.15
+    ],
+    [
+      55877.052,
+      899.62,
+      1961.31
+    ],
+    [
+      56004.218,
+      904.53,
+      1946.54
+    ],
+    [
+      56125.376,
+      906.6,
+      1945.46
+    ],
+    [
+      56249.647,
+      889.91,
+      1946.54
+    ],
+    [
+      56388.897,
+      855.26,
+      1946.54
+    ],
+    [
+      56530.832,
+      775.57,
+      1946.54
+    ],
+    [
+      56661.239,
+      692.26,
+      1946.54
+    ],
+    [
+      56778.79,
+      755.62,
+      1946.54
+    ],
+    [
+      56910.319,
+      731.7,
+      1946.54
+    ],
+    [
+      57029.164,
+      724.86,
+      1946.54
+    ],
+    [
+      57152.087,
+      764.27,
+      1946.54
+    ],
+    [
+      57277.201,
+      785.24,
+      1946.54
+    ],
+    [
+      57408.08,
+      775.0,
+      1946.54
+    ],
+    [
+      57549.491,
+      719.42,
+      1946.55
+    ],
+    [
+      57683.418,
+      686.05,
+      1946.55
+    ],
+    [
+      57801.951,
+      665.82,
+      1946.55
+    ],
+    [
+      57932.775,
+      655.21,
+      1946.55
+    ],
+    [
+      58053.649,
+      652.6,
+      1946.55
+    ],
+    [
+      58184.264,
+      581.09,
+      1946.55
+    ],
+    [
+      58316.473,
+      519.07,
+      1985.16
+    ],
+    [
+      58436.157,
+      474.91,
+      2004.99
+    ],
+    [
+      58561.403,
+      453.95,
+      2004.99
+    ],
+    [
+      58683.33,
+      419.76,
+      2005.03
+    ],
+    [
+      58814.464,
+      326.74,
+      2053.47
+    ],
+    [
+      58940.857,
+      353.46,
+      2056.21
+    ],
+    [
+      59071.96,
+      347.83,
+      2052.76
+    ],
+    [
+      59175.3,
+      547.25,
+      255.85
+    ],
+    [
+      59286.302,
+      1633.93,
+      256.32
+    ],
+    [
+      59390.984,
+      2034.25,
+      255.85
+    ],
+    [
+      59504.293,
+      1954.05,
+      256.24
+    ],
+    [
+      59610.122,
+      1925.98,
+      255.85
+    ],
+    [
+      59717.868,
+      1907.77,
+      255.85
+    ]
+  ],
+  "clock_origin": 140963.3449162,
+  "error": "RuntimeError: Available RAM dropped to 348 MiB before trial.",
+  "summary": {
+    "crop384-choice": {
+      "trials": 2,
+      "correct": 1,
+      "stt_exact_target": 2,
+      "asr_overlap_trials": 2,
+      "first_partial_ms": {
+        "p50": 830.26,
+        "p95": 840.936
+      },
+      "asr_flush_ms": {
+        "p50": 42.95,
+        "p95": 65.373
+      },
+      "stt_decode_ms": {
+        "p50": 189.14,
+        "p95": 228.473
+      },
+      "frame_wait_ms": {
+        "p50": 56.93,
+        "p95": 99.621
+      },
+      "capture_ms": {
+        "p50": 3.29,
+        "p95": 3.621
+      },
+      "image_encode_ms": {
+        "p50": 3.6,
+        "p95": 3.706
+      },
+      "first_content_ms": {
+        "p50": 612.84,
+        "p95": 635.243
+      },
+      "ollama_prompt_ms": {
+        "p50": 556.81,
+        "p95": 585.881
+      },
+      "vision_request_ms": {
+        "p50": 673.0,
+        "p95": 677.768
+      },
+      "audio_end_to_first_content_ms": {
+        "p50": 717.52,
+        "p95": 805.167
+      },
+      "audio_end_to_answer_ms": {
+        "p50": 777.68,
+        "p95": 847.693
+      },
+      "audio_start_to_answer_ms": {
+        "p50": 2857.16,
+        "p95": 2897.496
+      }
+    },
+    "window640-choice": {
+      "trials": 1,
+      "correct": 1,
+      "stt_exact_target": 1,
+      "asr_overlap_trials": 1,
+      "first_partial_ms": {
+        "p50": 819.87,
+        "p95": 819.871
+      },
+      "asr_flush_ms": {
+        "p50": 24.26,
+        "p95": 24.259
+      },
+      "stt_decode_ms": {
+        "p50": 147.26,
+        "p95": 147.261
+      },
+      "frame_wait_ms": {
+        "p50": 64.26,
+        "p95": 64.257
+      },
+      "capture_ms": {
+        "p50": 3.18,
+        "p95": 3.176
+      },
+      "image_encode_ms": {
+        "p50": 2.97,
+        "p95": 2.97
+      },
+      "first_content_ms": {
+        "p50": 845.26,
+        "p95": 845.259
+      },
+      "ollama_prompt_ms": {
+        "p50": 772.86,
+        "p95": 772.861
+      },
+      "vision_request_ms": {
+        "p50": 885.65,
+        "p95": 885.654
+      },
+      "audio_end_to_first_content_ms": {
+        "p50": 938.2,
+        "p95": 938.2
+      },
+      "audio_end_to_answer_ms": {
+        "p50": 978.6,
+        "p95": 978.595
+      },
+      "audio_start_to_answer_ms": {
+        "p50": 3078.44,
+        "p95": 3078.442
+      }
+    },
+    "crop384-object": {
+      "trials": 1,
+      "correct": 1,
+      "stt_exact_target": 1,
+      "asr_overlap_trials": 1,
+      "first_partial_ms": {
+        "p50": 821.11,
+        "p95": 821.113
+      },
+      "asr_flush_ms": {
+        "p50": 21.47,
+        "p95": 21.466
+      },
+      "stt_decode_ms": {
+        "p50": 150.98,
+        "p95": 150.98
+      },
+      "frame_wait_ms": {
+        "p50": 54.66,
+        "p95": 54.66
+      },
+      "capture_ms": {
+        "p50": 2.84,
+        "p95": 2.842
+      },
+      "image_encode_ms": {
+        "p50": 3.38,
+        "p95": 3.383
+      },
+      "first_content_ms": {
+        "p50": 590.1,
+        "p95": 590.1
+      },
+      "ollama_prompt_ms": {
+        "p50": 550.24,
+        "p95": 550.244
+      },
+      "vision_request_ms": {
+        "p50": 953.76,
+        "p95": 953.759
+      },
+      "audio_end_to_first_content_ms": {
+        "p50": 670.84,
+        "p95": 670.838
+      },
+      "audio_end_to_answer_ms": {
+        "p50": 1034.5,
+        "p95": 1034.497
+      },
+      "audio_start_to_answer_ms": {
+        "p50": 3136.44,
+        "p95": 3136.44
+      }
+    }
+  }
+}
