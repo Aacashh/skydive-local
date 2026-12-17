@@ -69,7 +69,7 @@ def setup(args):
         if (info["smoke"] != args.smoke or info["revision"] != REV or info["base"] != BASE
                 or (args.smoke and info["seed"] != args.seed) or not info["optimizer_updates"]):
             raise ValueError("Adapter base, smoke seed or update count mismatch")
-        if args.stage == "rl" and info["stage"] != "sft":
+        if args.stage in ("rl", "exact") and info["stage"] != "sft":
             raise ValueError("Expected an SFT adapter before the RL experiment")
         model = PeftModel.from_pretrained(base, args.adapter, is_trainable=True)
     else:
@@ -120,13 +120,30 @@ def scores(model, processor, batch):
     return torch.stack([answer_logp(model, processor, batch, choice) for choice in CHOICES])
 
 
+def rewards_for(expected, device):
+    return torch.tensor([1. if c == expected else (-.1 if c == "ASK" else -1.)
+                         for c in CHOICES], device=device)
+
+
+def exact_update(model, processor, batch, expected, scale):
+    """Differentiate negative expected reward over all five replies, one graph at a time."""
+    probabilities = scores(model, processor, batch).softmax(0)
+    rewards = rewards_for(expected, probabilities.device)
+    mean = probabilities @ rewards
+    # d E[r] / d log_score_i = p_i * (r_i - E[r]). Scores above are detached.
+    weights = probabilities * (rewards - mean)
+    for choice, weight in zip(CHOICES, weights, strict=True):
+        loss = -weight * answer_logp(model, processor, batch, choice)
+        (scale * loss).backward()
+    return mean.item(), bool(weights.any())
+
+
 def group_update(model, processor, batch, expected, scale, samples=4):
     """One-step contextual bandit. Each action is one complete constrained reply."""
     old = scores(model, processor, batch)
     actions = torch.multinomial(old.softmax(0), samples, replacement=True)
     # Wrong writes are worse than an unnecessary clarification.
-    rewards = torch.tensor([1. if c == expected else (-.1 if c == "ASK" else -1.)
-                            for c in CHOICES], device=old.device)[actions]
+    rewards = rewards_for(expected, old.device)[actions]
     centered = rewards - rewards.mean()
     if centered.abs().sum().item() == 0:
         return rewards.mean().item(), False
@@ -142,6 +159,7 @@ def group_update(model, processor, batch, expected, scale, samples=4):
 def evaluate(model, processor, data, rows):
     model.eval()
     correct = wrong_edits = unnecessary_ask = unsafe_edits = 0
+    groups, pairs = {}, {}
     for row in rows:
         batch = prepare(processor, row, data, model.device)
         selected = CHOICES[scores(model, processor, batch).argmax().item()]
@@ -149,13 +167,23 @@ def evaluate(model, processor, data, rows):
         wrong_edits += selected != "ASK" and selected != row["answer"]
         unnecessary_ask += selected == "ASK" and row["answer"] != "ASK"
         unsafe_edits += selected != "ASK" and row["answer"] == "ASK"
-    return {"correct": correct, "count": len(rows), "wrong_edits": wrong_edits,
-            "unnecessary_ask": unnecessary_ask, "edits_on_ask_cases": unsafe_edits}
+        if "pair" in row:
+            hit = selected == row["answer"]
+            group = groups.setdefault(row["group"], {"correct": 0, "count": 0})
+            group["correct"] += hit
+            group["count"] += 1
+            pairs.setdefault(row["pair"], []).append(hit)
+    result = {"correct": correct, "count": len(rows), "wrong_edits": wrong_edits,
+              "unnecessary_ask": unnecessary_ask, "edits_on_ask_cases": unsafe_edits}
+    if pairs:
+        complete = [hits for hits in pairs.values() if len(hits) == 2]
+        result.update(groups=groups, complete_pairs=len(complete), both_correct=sum(map(all, complete)))
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=("sft", "rl"), default="sft")
+    parser.add_argument("--stage", choices=("sft", "rl", "exact"), default="sft")
     parser.add_argument("--data", type=Path, default=DATA)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--steps", type=int, default=20)
@@ -169,7 +197,7 @@ def main():
     args = parser.parse_args()
     if min(args.steps, args.accumulate, args.eval_count) < 1:
         parser.error("Steps, accumulation and eval count must be positive.")
-    if args.stage == "rl" and not args.adapter:
+    if args.stage != "sft" and not args.adapter:
         parser.error("RL requires the preceding --adapter checkpoint.")
     if args.output.exists():
         parser.error("Pick a new output folder to preserve prior runs.")
@@ -194,7 +222,9 @@ def main():
     args.output.mkdir(parents=True)
     run["dev_before"] = evaluate(model, processor, args.data, dev[:args.eval_count])
     started = monotonic()
-    model.train()
+    # Turn off stochastic layers during the two passes of the exact gradient.
+    model.train(args.stage != "exact")
+    update = exact_update if args.stage == "exact" else group_update
     for step in range(args.steps):
         optimizer.zero_grad(set_to_none=True)
         total = 0.
@@ -206,7 +236,7 @@ def main():
                 (loss / args.accumulate).backward()
                 total += loss.item()
             else:
-                reward, updated = group_update(model, processor, batch, row["answer"], 1 / args.accumulate)
+                reward, updated = update(model, processor, batch, row["answer"], 1 / args.accumulate)
                 total += reward
                 run["flat_groups"] += int(not updated)
         norm = torch.nn.utils.clip_grad_norm_(params, 1., error_if_nonfinite=True).item()

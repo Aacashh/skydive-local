@@ -1,5 +1,9 @@
 # Training a form target selector
 
+See [AakashDive DOM operator experiments](../docs/results/operator/README.md) for the latest stateful browser work, Colab runs and model selection.
+
+The [matched selection and refusal experiment](../docs/results/contrast-v1/README.md) includes 800 new examples, per-pair evaluation and an optional exact expected reward update. The [speech review](../docs/results/voice-dev/README.md) explains why retraining the visual selector is separate from improving the current app.
+
 For the correction-focused batched pilot and local adapter comparison see [Visual grounding pilot](GROUNDING.md).
 
 The first experiment asks whether a small adapter can reduce the two repeatable wrong-row choices in the [Windows test](../docs/STATUS.md). The output is one quoted row ID or `"ASK"`. The controller owns authorization, exact values, execution, Stop and verification. These scripts train a selector for this decision. They provide no desktop tools to a model.

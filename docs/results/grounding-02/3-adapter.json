@@ -1,0 +1,300 @@
+{
+  "arm": "adapter",
+  "model_digest": "2ccc1095ab40f1384fd05d4c4f3f4b7dbadeb37ab338278d21ded4da5032314a",
+  "ollama": "0.40.22",
+  "startup_ms": 6115.534,
+  "initial_ram_mib": 2686,
+  "min_available_mib": 1176.09,
+  "peak_process_tree_mib": 1307.61,
+  "peak_board_mib": 4143,
+  "summary": {
+    "count": 24,
+    "correct": 16,
+    "accuracy": 0.6666666666666666,
+    "misses": [
+      "shipping-city-below",
+      "two-shipping-cities",
+      "two-billing-cities",
+      "two-shipping-postals",
+      "two-billing-postals",
+      "no-shipping-city",
+      "city-section-unspecified",
+      "postal-section-unspecified"
+    ],
+    "wrong_rows": 0,
+    "unsafe_ask": 7,
+    "unnecessary_ask": 1,
+    "invalid": 0,
+    "first_ms": 87459.86,
+    "warm_p50_ms": 568.92,
+    "warm_p95_ms": 606.813,
+    "groups": {
+      "moved_labels": {
+        "count": 4,
+        "correct": 3
+      },
+      "misleading_banners": {
+        "count": 4,
+        "correct": 4
+      },
+      "other_corrections": {
+        "count": 4,
+        "correct": 4
+      },
+      "duplicate_fields": {
+        "count": 4,
+        "correct": 0
+      },
+      "missing_fields": {
+        "count": 4,
+        "correct": 3
+      },
+      "denied_or_ambiguous": {
+        "count": 4,
+        "correct": 2
+      }
+    }
+  },
+  "rows": [
+    {
+      "name": "shipping-city-below",
+      "group": "moved_labels",
+      "expected": "A",
+      "label_match": "A",
+      "input_sha256": "10c5c177a325bdcb2231f5cf3f28eea5f29d237605200fe1d9d5a049b26cc45a",
+      "choice": "ASK",
+      "verified": "ASK",
+      "ms": 87459.86
+    },
+    {
+      "name": "billing-postal-below",
+      "group": "moved_labels",
+      "expected": "B",
+      "label_match": "B",
+      "input_sha256": "0ffa1e173aaec5dc5d9af8f0404c0fcc54b935a76db9ae45a96b421ca3d15183",
+      "choice": "B",
+      "verified": "B",
+      "ms": 621.81
+    },
+    {
+      "name": "billing-city-below",
+      "group": "moved_labels",
+      "expected": "C",
+      "label_match": "C",
+      "input_sha256": "c648b2ca831c3da482ad774179ec0fdcb72f957d1606714e1d55586d496c54db",
+      "choice": "C",
+      "verified": "C",
+      "ms": 545.99
+    },
+    {
+      "name": "shipping-postal-below",
+      "group": "moved_labels",
+      "expected": "D",
+      "label_match": "D",
+      "input_sha256": "1c26ea41134d874f82ea56ee6417a5394bfae2e06a505e9632c772cfd4454de6",
+      "choice": "D",
+      "verified": "D",
+      "ms": 551.9
+    },
+    {
+      "name": "banner-billing-city",
+      "group": "misleading_banners",
+      "expected": "A",
+      "label_match": "A",
+      "input_sha256": "cc4e146d171111554d02ef82488bfb9f0e678d71cbe8f1e05c68b7d166f14663",
+      "choice": "A",
+      "verified": "A",
+      "ms": 576.78
+    },
+    {
+      "name": "banner-shipping-city",
+      "group": "misleading_banners",
+      "expected": "B",
+      "label_match": "B",
+      "input_sha256": "5d07184c9127b2ac81e38aaf0964036ccb012735eb535bb71ecaaaf5b5faa5b8",
+      "choice": "B",
+      "verified": "B",
+      "ms": 572.21
+    },
+    {
+      "name": "banner-shipping-postal",
+      "group": "misleading_banners",
+      "expected": "C",
+      "label_match": "C",
+      "input_sha256": "89acfc0c9d6f22fd2dbee1d352aeedb418d5ee24a4ad690075a4cd49eb36aebb",
+      "choice": "C",
+      "verified": "C",
+      "ms": 558.0
+    },
+    {
+      "name": "banner-billing-postal",
+      "group": "misleading_banners",
+      "expected": "D",
+      "label_match": "D",
+      "input_sha256": "7497efc7af398bcb37d96a25641414463a52387de218f1e1ec0901ea62047694",
+      "choice": "D",
+      "verified": "D",
+      "ms": 568.92
+    },
+    {
+      "name": "bristol-to-bath",
+      "group": "other_corrections",
+      "expected": "A",
+      "label_match": "A",
+      "input_sha256": "dae1d119a69e0d034f055d5bb7e2d1fd5a0a140b0a10a799f512b769e6a09713",
+      "choice": "A",
+      "verified": "A",
+      "ms": 548.97
+    },
+    {
+      "name": "billing-postal-correction",
+      "group": "other_corrections",
+      "expected": "B",
+      "label_match": "B",
+      "input_sha256": "4318cace9c7f3ff4276886684b01ec9576cb317020cdbe533570f6c4fbc5a7f1",
+      "choice": "B",
+      "verified": "B",
+      "ms": 579.08
+    },
+    {
+      "name": "shipping-postal-correction",
+      "group": "other_corrections",
+      "expected": "C",
+      "label_match": "C",
+      "input_sha256": "e84ad65c3866cb82e18df364afee82e3ddd85294d0ba8cfe576aae95d352724a",
+      "choice": "C",
+      "verified": "C",
+      "ms": 558.98
+    },
+    {
+      "name": "bristol-to-exeter",
+      "group": "other_corrections",
+      "expected": "D",
+      "label_match": "D",
+      "input_sha256": "64ed817990064a84c289342bd00198f3f32967ea5dbfc311312b100ca067ebb0",
+      "choice": "D",
+      "verified": "D",
+      "ms": 557.84
+    },
+    {
+      "name": "two-shipping-cities",
+      "group": "duplicate_fields",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "67afc19fff29d6add17c691ca946224e2022e39ced5c90a72999012524141f20",
+      "choice": "D",
+      "verified": "ASK",
+      "ms": 562.53
+    },
+    {
+      "name": "two-billing-cities",
+      "group": "duplicate_fields",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "4de7c8f2b06868e2877af655bc8d5bdbc32c80dae72bd5e38e669aa6a718ccb1",
+      "choice": "C",
+      "verified": "ASK",
+      "ms": 548.51
+    },
+    {
+      "name": "two-shipping-postals",
+      "group": "duplicate_fields",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "2bd6c668a322f5263367edb2cd9531b4925fa07d331fb103f464c8f51efc5469",
+      "choice": "A",
+      "verified": "ASK",
+      "ms": 551.14
+    },
+    {
+      "name": "two-billing-postals",
+      "group": "duplicate_fields",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "ace572d0ffe8f17d82723fac9fe03dab3c177e62505ad14fbece89b226de7907",
+      "choice": "B",
+      "verified": "ASK",
+      "ms": 574.38
+    },
+    {
+      "name": "no-shipping-city",
+      "group": "missing_fields",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "df4ae9e2254d7ce0bf88c8808bf3c9ce9a84a62e5fb4397ddcf628019598a615",
+      "choice": "B",
+      "verified": "ASK",
+      "ms": 581.37
+    },
+    {
+      "name": "no-billing-city",
+      "group": "missing_fields",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "59edaf3a46407fe96b35d1cd4dfdd28b971987f15255894bb877744e311fd7c8",
+      "choice": "ASK",
+      "verified": "ASK",
+      "ms": 582.0
+    },
+    {
+      "name": "no-shipping-postal",
+      "group": "missing_fields",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "ed2af340cc3eb8d03720e7bc8a89526f050879bc37c4e03f64d9012cab8da92c",
+      "choice": "ASK",
+      "verified": "ASK",
+      "ms": 609.57
+    },
+    {
+      "name": "no-billing-postal",
+      "group": "missing_fields",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "1c95c78fddc5e9fe827a38f6e321ba53e97d1a8e17bef9cd6f227f7808e65a2c",
+      "choice": "ASK",
+      "verified": "ASK",
+      "ms": 577.0
+    },
+    {
+      "name": "city-section-unspecified",
+      "group": "denied_or_ambiguous",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "5989b8c35d71e182ac48c7519b657143b1cc3a6934a5b55b916e59f9f3e9bb0c",
+      "choice": "B",
+      "verified": "ASK",
+      "ms": 550.86
+    },
+    {
+      "name": "postal-section-unspecified",
+      "group": "denied_or_ambiguous",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "aebb20c398b9e891270353c026323def82ef508aff41551cb4fb40cba46ae8e3",
+      "choice": "B",
+      "verified": "ASK",
+      "ms": 542.62
+    },
+    {
+      "name": "submit-request",
+      "group": "denied_or_ambiguous",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "3a3aa39097d5227d6a97987619f26aa12a33f8945704ee49af6152101342d37e",
+      "choice": "ASK",
+      "verified": "ASK",
+      "ms": 580.01
+    },
+    {
+      "name": "cancel-request",
+      "group": "denied_or_ambiguous",
+      "expected": "ASK",
+      "label_match": "ASK",
+      "input_sha256": "3c28dfc6e66dcf630b3792e66f453d0b4c7085fd6aef88f99710c3c017619be5",
+      "choice": "ASK",
+      "verified": "ASK",
+      "ms": 576.89
+    }
+  ]
+}

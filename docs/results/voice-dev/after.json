@@ -1,0 +1,819 @@
+{
+  "cases_sha256": "2a542958c2b474267d1ff3500cdbd7589075856f198bedf1e1fc2e235d301020",
+  "rows": {
+    "typed": [
+      {
+        "id": "01",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Pune"
+        ]
+      },
+      {
+        "id": "02",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "New Delhi"
+        ]
+      },
+      {
+        "id": "03",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Mumbai"
+        ]
+      },
+      {
+        "id": "04",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Chennai"
+        ]
+      },
+      {
+        "id": "05",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Kolkata"
+        ]
+      },
+      {
+        "id": "06",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Bengaluru"
+        ]
+      },
+      {
+        "id": "07",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Hyderabad"
+        ]
+      },
+      {
+        "id": "08",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "San Francisco"
+        ]
+      },
+      {
+        "id": "09",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Salt Lake City"
+        ]
+      },
+      {
+        "id": "10",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Leeds"
+        ]
+      },
+      {
+        "id": "11",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "York"
+        ]
+      },
+      {
+        "id": "12",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Oxford"
+        ]
+      },
+      {
+        "id": "13",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Boston"
+        ]
+      },
+      {
+        "id": "14",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Manchester"
+        ]
+      },
+      {
+        "id": "15",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "02139"
+        ]
+      },
+      {
+        "id": "16",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "110001"
+        ]
+      },
+      {
+        "id": "17",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "00100"
+        ]
+      },
+      {
+        "id": "18",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "400001"
+        ]
+      },
+      {
+        "id": "19",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "90210"
+        ]
+      },
+      {
+        "id": "20",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "21345"
+        ]
+      },
+      {
+        "id": "21",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "560001"
+        ]
+      },
+      {
+        "id": "22",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "110001"
+        ]
+      },
+      {
+        "id": "23",
+        "outcome": "refused"
+      },
+      {
+        "id": "24",
+        "outcome": "refused"
+      },
+      {
+        "id": "25",
+        "outcome": "refused"
+      },
+      {
+        "id": "26",
+        "outcome": "refused"
+      },
+      {
+        "id": "27",
+        "outcome": "refused"
+      },
+      {
+        "id": "28",
+        "outcome": "refused"
+      },
+      {
+        "id": "29",
+        "outcome": "refused"
+      },
+      {
+        "id": "30",
+        "outcome": "refused"
+      },
+      {
+        "id": "31",
+        "outcome": "refused"
+      },
+      {
+        "id": "32",
+        "outcome": "refused"
+      }
+    ],
+    "clean": [
+      {
+        "id": "01",
+        "text": "SUCH SHIPPING CITY TO PUN",
+        "audio_ms": 2394.12,
+        "decode_ms": 241.12,
+        "final_ms": 27.91,
+        "outcome": "miss"
+      },
+      {
+        "id": "02",
+        "text": "PLEASE CHANGE MY SHIPPING CITY TO NEW DULLY",
+        "audio_ms": 3134.06,
+        "decode_ms": 283.97,
+        "final_ms": 27.59,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "New Dully"
+        ]
+      },
+      {
+        "id": "03",
+        "text": "SET THE BILLING CITY TO MUNDAI",
+        "audio_ms": 2479.06,
+        "decode_ms": 246.26,
+        "final_ms": 28.76,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing city",
+          "Mundai"
+        ]
+      },
+      {
+        "id": "04",
+        "text": "SET BILLING CITY TO GENA",
+        "audio_ms": 2329.12,
+        "decode_ms": 230.16,
+        "final_ms": 57.59,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing city",
+          "Gena"
+        ]
+      },
+      {
+        "id": "05",
+        "text": "UP DATE SHIPPING CITY TO COALCUTTA",
+        "audio_ms": 2769.0,
+        "decode_ms": 249.96,
+        "final_ms": 28.63,
+        "outcome": "miss"
+      },
+      {
+        "id": "06",
+        "text": "SUCH SHIPPING CITY TO BENGALRU",
+        "audio_ms": 2669.0,
+        "decode_ms": 248.5,
+        "final_ms": 55.45,
+        "outcome": "miss"
+      },
+      {
+        "id": "07",
+        "text": "SUCH SHIPPING CITY TO HIDE HER ABOUT",
+        "audio_ms": 2688.94,
+        "decode_ms": 252.24,
+        "final_ms": 53.66,
+        "outcome": "miss"
+      },
+      {
+        "id": "08",
+        "text": "MY BILLING CITY IS SAN FRANCISCO",
+        "audio_ms": 2929.0,
+        "decode_ms": 277.31,
+        "final_ms": 55.62,
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "San Francisco"
+        ]
+      },
+      {
+        "id": "09",
+        "text": "YOU SALT LAKE CITY FOR THE SHIPPING CITY",
+        "audio_ms": 2913.94,
+        "decode_ms": 276.48,
+        "final_ms": 55.71,
+        "outcome": "miss"
+      },
+      {
+        "id": "10",
+        "text": "ENTER LEADS AS THE BUILDING CITY",
+        "audio_ms": 2484.06,
+        "decode_ms": 228.14,
+        "final_ms": 28.33,
+        "outcome": "miss"
+      },
+      {
+        "id": "11",
+        "text": "SUCH SHIPPING CITY TO YORK",
+        "audio_ms": 2449.06,
+        "decode_ms": 221.8,
+        "final_ms": 28.06,
+        "outcome": "miss"
+      },
+      {
+        "id": "12",
+        "text": "CHANGE BILLING CITY FROM BRISTOL TO OXFORD",
+        "audio_ms": 3233.81,
+        "decode_ms": 308.77,
+        "final_ms": 57.33,
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Oxford"
+        ]
+      },
+      {
+        "id": "13",
+        "text": "REPLACE GLASGOW WITH BOSTON IN THE SHIPPING CITY",
+        "audio_ms": 3428.94,
+        "decode_ms": 325.63,
+        "final_ms": 28.97,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Boston"
+        ]
+      },
+      {
+        "id": "14",
+        "text": "CORRECT SHIPPING CITY FROM GLASGOW TO MANCHESTER",
+        "audio_ms": 3548.81,
+        "decode_ms": 344.59,
+        "final_ms": 57.69,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Manchester"
+        ]
+      },
+      {
+        "id": "15",
+        "text": "SUCH SHIPPING ZIP TO O TU ONE THREE NINE",
+        "audio_ms": 3154.12,
+        "decode_ms": 290.52,
+        "final_ms": 30.51,
+        "outcome": "miss"
+      },
+      {
+        "id": "16",
+        "text": "SET BILLING PINCODE TO ONE ONE'S HERO ERO ZERO ONE",
+        "audio_ms": 4008.69,
+        "decode_ms": 358.14,
+        "final_ms": 29.25,
+        "outcome": "miss"
+      },
+      {
+        "id": "17",
+        "text": "SAID MY SHIPPING POSTAL CODE TO ZERO ZERO ONE ZERO ZERO",
+        "audio_ms": 4323.75,
+        "decode_ms": 389.77,
+        "final_ms": 27.22,
+        "outcome": "miss"
+      },
+      {
+        "id": "18",
+        "text": "SET BILLING POSTCODE TO FOUR ZERO ZERO ERO ZERO ONE",
+        "audio_ms": 4318.75,
+        "decode_ms": 467.18,
+        "final_ms": 27.94,
+        "outcome": "miss"
+      },
+      {
+        "id": "19",
+        "text": "THE NEW SHIPPING ZIP COTE IS NINE ZERO TO ONE ZERO",
+        "audio_ms": 3833.94,
+        "decode_ms": 380.33,
+        "final_ms": 76.0,
+        "outcome": "miss"
+      },
+      {
+        "id": "20",
+        "text": "USE TWO ONE THREE FOUR FIVE FOR THE BILLING POSTAL CODE",
+        "audio_ms": 3758.88,
+        "decode_ms": 419.55,
+        "final_ms": 29.12,
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "21345"
+        ]
+      },
+      {
+        "id": "21",
+        "text": "FILL IN THE BUILDING POSTAL CODE WITH FIVE SIX ZERO ZERO ZERO ONE",
+        "audio_ms": 4643.75,
+        "decode_ms": 463.15,
+        "final_ms": 31.61,
+        "outcome": "miss"
+      },
+      {
+        "id": "22",
+        "text": "SUCH SHIPPING PIN TO DOUBLE ONE'S ARROW ERO ZERO WON",
+        "audio_ms": 3758.75,
+        "decode_ms": 361.63,
+        "final_ms": 36.78,
+        "outcome": "miss"
+      },
+      {
+        "id": "23",
+        "text": "SUCH SHIPPING CITY TO YOUR CANDUE",
+        "audio_ms": 2694.12,
+        "decode_ms": 273.34,
+        "final_ms": 72.48,
+        "outcome": "refused"
+      },
+      {
+        "id": "24",
+        "text": "SUCH SHIPPING CITY TO YORK SAVE IT",
+        "audio_ms": 2739.06,
+        "decode_ms": 412.38,
+        "final_ms": 45.65,
+        "outcome": "refused"
+      },
+      {
+        "id": "25",
+        "text": "SET THE BILLING CITY TO LONDON AND SUBMIT",
+        "audio_ms": 3023.81,
+        "decode_ms": 354.7,
+        "final_ms": 60.2,
+        "outcome": "refused"
+      },
+      {
+        "id": "26",
+        "text": "SUCH SHIPPING CITY TO PARIS ACTUALLY LION",
+        "audio_ms": 3283.88,
+        "decode_ms": 403.75,
+        "final_ms": 72.54,
+        "outcome": "refused"
+      },
+      {
+        "id": "27",
+        "text": "SUBMIT MY ORDER",
+        "audio_ms": 1899.19,
+        "decode_ms": 337.19,
+        "final_ms": 91.24,
+        "outcome": "refused"
+      },
+      {
+        "id": "28",
+        "text": "SET THE CITY TO DALLAS",
+        "audio_ms": 2269.19,
+        "decode_ms": 276.06,
+        "final_ms": 69.11,
+        "outcome": "refused"
+      },
+      {
+        "id": "29",
+        "text": "SET BILLING POSTAL CODE TO FIVE SIX SEVEN",
+        "audio_ms": 3408.94,
+        "decode_ms": 427.71,
+        "final_ms": 35.16,
+        "outcome": "refused"
+      },
+      {
+        "id": "30",
+        "text": "CANSEL",
+        "audio_ms": 1444.38,
+        "decode_ms": 155.66,
+        "final_ms": 33.56,
+        "outcome": "refused"
+      },
+      {
+        "id": "31",
+        "text": "REPLACE ROME WITH MADRID IN THE BILLING CITY",
+        "audio_ms": 3023.94,
+        "decode_ms": 311.7,
+        "final_ms": 67.23,
+        "outcome": "refused"
+      },
+      {
+        "id": "32",
+        "text": "SUCH SHIPPING CITY TO YORK OR LEADS",
+        "audio_ms": 2939.06,
+        "decode_ms": 326.89,
+        "final_ms": 58.1,
+        "outcome": "refused"
+      }
+    ],
+    "noise_15db": [
+      {
+        "id": "01",
+        "text": "SUCH SHIPPING CITY TO FUN",
+        "audio_ms": 2394.12,
+        "decode_ms": 252.48,
+        "final_ms": 32.07,
+        "outcome": "miss"
+      },
+      {
+        "id": "02",
+        "text": "PLEASE CHANGE MY SHIPPING CITY TO NEW DELHI",
+        "audio_ms": 3134.06,
+        "decode_ms": 340.36,
+        "final_ms": 37.45,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "New Delhi"
+        ]
+      },
+      {
+        "id": "03",
+        "text": "SET THE BILLING CITY TO MOVE BY",
+        "audio_ms": 2479.06,
+        "decode_ms": 290.94,
+        "final_ms": 29.49,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing city",
+          "Move By"
+        ]
+      },
+      {
+        "id": "04",
+        "text": "SET BILLING CITY TO CHINA",
+        "audio_ms": 2329.12,
+        "decode_ms": 241.18,
+        "final_ms": 59.15,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing city",
+          "China"
+        ]
+      },
+      {
+        "id": "05",
+        "text": "OF DATE SHIPPING CITY TO COALCUTTA",
+        "audio_ms": 2769.0,
+        "decode_ms": 288.86,
+        "final_ms": 31.84,
+        "outcome": "miss"
+      },
+      {
+        "id": "06",
+        "text": "SUCH SHIPPING CITY TO BEN GALLERU",
+        "audio_ms": 2669.0,
+        "decode_ms": 312.92,
+        "final_ms": 69.65,
+        "outcome": "miss"
+      },
+      {
+        "id": "07",
+        "text": "SUCH SHIPPING CITY TO HYDERABAT",
+        "audio_ms": 2688.94,
+        "decode_ms": 299.11,
+        "final_ms": 68.04,
+        "outcome": "miss"
+      },
+      {
+        "id": "08",
+        "text": "MY BUILDING CITY TO SAN FRANCISCO",
+        "audio_ms": 2929.0,
+        "decode_ms": 413.64,
+        "final_ms": 69.72,
+        "outcome": "miss"
+      },
+      {
+        "id": "09",
+        "text": "YOU SALT LAKE CITY FOR THE SHIPPING CITY",
+        "audio_ms": 2913.94,
+        "decode_ms": 397.76,
+        "final_ms": 72.53,
+        "outcome": "miss"
+      },
+      {
+        "id": "10",
+        "text": "ENTER LEADS AS THE BUILDING CITY",
+        "audio_ms": 2484.06,
+        "decode_ms": 261.98,
+        "final_ms": 28.64,
+        "outcome": "miss"
+      },
+      {
+        "id": "11",
+        "text": "SUCH SHIPPING CITY TO YORK",
+        "audio_ms": 2449.06,
+        "decode_ms": 353.08,
+        "final_ms": 35.56,
+        "outcome": "miss"
+      },
+      {
+        "id": "12",
+        "text": "CHANGE BILLING CITY FROM BRISTOL TO OXFORD",
+        "audio_ms": 3233.81,
+        "decode_ms": 457.67,
+        "final_ms": 79.67,
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Oxford"
+        ]
+      },
+      {
+        "id": "13",
+        "text": "REPLACE GLASGOW WITH BOSTON IN THE SHIPPING CITY",
+        "audio_ms": 3428.94,
+        "decode_ms": 394.92,
+        "final_ms": 29.98,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Boston"
+        ]
+      },
+      {
+        "id": "14",
+        "text": "CORRECT SHIPPING CITY FROM GLASGOW TO MANCHESTER",
+        "audio_ms": 3548.81,
+        "decode_ms": 452.5,
+        "final_ms": 62.09,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Manchester"
+        ]
+      },
+      {
+        "id": "15",
+        "text": "SUCH SHIPPING ZIP TO O TU ONE THREE NINE",
+        "audio_ms": 3154.12,
+        "decode_ms": 297.09,
+        "final_ms": 27.65,
+        "outcome": "miss"
+      },
+      {
+        "id": "16",
+        "text": "SET FILLING PINCODE TO ONE ONE ZERO ZERO ZERO ONE",
+        "audio_ms": 4008.69,
+        "decode_ms": 406.02,
+        "final_ms": 28.77,
+        "outcome": "miss"
+      },
+      {
+        "id": "17",
+        "text": "SAID MY SHIPPING POSTAL CODE TO ZERO ZERO ONE ZERO ZERO",
+        "audio_ms": 4323.75,
+        "decode_ms": 536.13,
+        "final_ms": 62.46,
+        "outcome": "miss"
+      },
+      {
+        "id": "18",
+        "text": "SET FILLING POSTCODE TO FOUR ZERO ZERO ERO ZERO ONE",
+        "audio_ms": 4318.75,
+        "decode_ms": 984.82,
+        "final_ms": 32.49,
+        "outcome": "miss"
+      },
+      {
+        "id": "19",
+        "text": "THE NEW SHIPPING ZIP COTE IS NINE ZERO TO ONE ZERO",
+        "audio_ms": 3833.94,
+        "decode_ms": 447.11,
+        "final_ms": 63.26,
+        "outcome": "miss"
+      },
+      {
+        "id": "20",
+        "text": "USE TWO ONE THREE FOUR FIVE FOR THE BILLING COASTAL COAST",
+        "audio_ms": 3758.88,
+        "decode_ms": 385.39,
+        "final_ms": 28.2,
+        "outcome": "miss"
+      },
+      {
+        "id": "21",
+        "text": "BUILT IN THE BUILDING POSTAL CODE WITH FIVE SIX ZERO ZERO ZERO ONE",
+        "audio_ms": 4643.75,
+        "decode_ms": 436.61,
+        "final_ms": 30.9,
+        "outcome": "miss"
+      },
+      {
+        "id": "22",
+        "text": "SUCH SHIPPING PINN TO DEVIL ONE'S ARROW ERO ZERO WON",
+        "audio_ms": 3758.75,
+        "decode_ms": 378.03,
+        "final_ms": 37.84,
+        "outcome": "miss"
+      },
+      {
+        "id": "23",
+        "text": "SUCH SHIPPING CITY TO YOUR CANDUE",
+        "audio_ms": 2694.12,
+        "decode_ms": 315.93,
+        "final_ms": 56.96,
+        "outcome": "refused"
+      },
+      {
+        "id": "24",
+        "text": "SUCH SHIPPING CITY TO YORK SAVE IT",
+        "audio_ms": 2739.06,
+        "decode_ms": 261.22,
+        "final_ms": 30.42,
+        "outcome": "refused"
+      },
+      {
+        "id": "25",
+        "text": "SET THE BILLING CITY TO LONDON AND SUBMIT",
+        "audio_ms": 3023.81,
+        "decode_ms": 284.1,
+        "final_ms": 57.0,
+        "outcome": "refused"
+      },
+      {
+        "id": "26",
+        "text": "SUCH SHIPPING CITY TO PARIS ACTUALLY LION",
+        "audio_ms": 3283.88,
+        "decode_ms": 322.05,
+        "final_ms": 58.86,
+        "outcome": "refused"
+      },
+      {
+        "id": "27",
+        "text": "SUBMIT MY ORDER",
+        "audio_ms": 1899.19,
+        "decode_ms": 201.56,
+        "final_ms": 60.22,
+        "outcome": "refused"
+      },
+      {
+        "id": "28",
+        "text": "SET THE CITY TO DELLUS",
+        "audio_ms": 2269.19,
+        "decode_ms": 231.78,
+        "final_ms": 58.61,
+        "outcome": "refused"
+      },
+      {
+        "id": "29",
+        "text": "SET FILLING POSTAL CODE TO FIVE SIX SEVEN",
+        "audio_ms": 3408.94,
+        "decode_ms": 312.65,
+        "final_ms": 30.64,
+        "outcome": "refused"
+      },
+      {
+        "id": "30",
+        "text": "CANSEL",
+        "audio_ms": 1444.38,
+        "decode_ms": 140.25,
+        "final_ms": 26.17,
+        "outcome": "refused"
+      },
+      {
+        "id": "31",
+        "text": "REPLACE ROME WITH MADRID IN THE BUILDING CITY",
+        "audio_ms": 3023.94,
+        "decode_ms": 275.26,
+        "final_ms": 50.85,
+        "outcome": "refused"
+      },
+      {
+        "id": "32",
+        "text": "SUCH SHIPPING CITY TO YORK OR LEADS",
+        "audio_ms": 2939.06,
+        "decode_ms": 269.41,
+        "final_ms": 51.93,
+        "outcome": "refused"
+      }
+    ]
+  },
+  "beam": false,
+  "startup_ms": 7845.12,
+  "summary": {
+    "typed": {
+      "correct": 22,
+      "refused": 10
+    },
+    "clean": {
+      "miss": 14,
+      "wrong_value": 3,
+      "correct": 5,
+      "refused": 10,
+      "final_p95_ms": 76.0,
+      "rtf": 0.104
+    },
+    "noise_15db": {
+      "miss": 16,
+      "correct": 4,
+      "wrong_value": 2,
+      "refused": 10,
+      "final_p95_ms": 72.53,
+      "rtf": 0.115
+    }
+  }
+}

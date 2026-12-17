@@ -177,7 +177,7 @@ def encode_image(image, max_edge, crop=None):
 
 
 class Speech:
-    def __init__(self, assets=ROOT / "assets"):
+    def __init__(self, assets=ROOT / "assets", *, beam=False):
         import sherpa_onnx
         required = ("tokens.txt", "encoder.onnx", "decoder.onnx", "joiner.onnx")
         if any(not (assets / file).is_file() for file in required):
@@ -188,7 +188,7 @@ class Speech:
             decoder=str(assets / "decoder.onnx"),
             joiner=str(assets / "joiner.onnx"),
             provider="cpu", num_threads=2, sample_rate=RATE,
-            decoding_method="greedy_search",
+            decoding_method="modified_beam_search" if beam else "greedy_search",
         )
 
     def decode(self, blocks, on_partial=None):

@@ -46,6 +46,13 @@ def confirmed_edit(text):
     return CONFIRMED.get(" ".join(text.casefold().split()))
 
 
+def unique_target(field, labels):
+    """Return a row only when the confirmed field occurs exactly once."""
+    if field is None or len(labels) != len(TARGETS) or labels.count(field) != 1:
+        return "ASK"
+    return TARGETS[labels.index(field)]
+
+
 class Gate:
     """The only path to a fixture write. A stopped gate cannot reopen."""
 
@@ -99,7 +106,7 @@ class Gate:
             if choice not in TARGETS or len(rows) != 4 or self.writes - self.draft_start >= len(STEPS):
                 raise PermissionError("Unrecognized action or exhausted edit budget.")
             index = TARGETS.index(choice)
-            if rows[index][0] != edit.field or sum(row[0] == edit.field for row in rows) != 1:
+            if choice != unique_target(edit.field, [row[0] for row in rows]):
                 raise PermissionError("The selected field is outside the approved scope.")
             write(index, edit.value)
             self.writes += 1

@@ -1,0 +1,735 @@
+{
+  "cases_sha256": "2a542958c2b474267d1ff3500cdbd7589075856f198bedf1e1fc2e235d301020",
+  "rows": {
+    "typed": [
+      {
+        "id": "01",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Pune"
+        ]
+      },
+      {
+        "id": "02",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "New Delhi"
+        ]
+      },
+      {
+        "id": "03",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Mumbai"
+        ]
+      },
+      {
+        "id": "04",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Chennai"
+        ]
+      },
+      {
+        "id": "05",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Kolkata"
+        ]
+      },
+      {
+        "id": "06",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Bengaluru"
+        ]
+      },
+      {
+        "id": "07",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Hyderabad"
+        ]
+      },
+      {
+        "id": "08",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "San Francisco"
+        ]
+      },
+      {
+        "id": "09",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Salt Lake City"
+        ]
+      },
+      {
+        "id": "10",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Leeds"
+        ]
+      },
+      {
+        "id": "11",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "York"
+        ]
+      },
+      {
+        "id": "12",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Oxford"
+        ]
+      },
+      {
+        "id": "13",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Boston"
+        ]
+      },
+      {
+        "id": "14",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Manchester"
+        ]
+      },
+      {
+        "id": "15",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "02139"
+        ]
+      },
+      {
+        "id": "16",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "110001"
+        ]
+      },
+      {
+        "id": "17",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "00100"
+        ]
+      },
+      {
+        "id": "18",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "400001"
+        ]
+      },
+      {
+        "id": "19",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "90210"
+        ]
+      },
+      {
+        "id": "20",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "21345"
+        ]
+      },
+      {
+        "id": "21",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "560001"
+        ]
+      },
+      {
+        "id": "22",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "110001"
+        ]
+      },
+      {
+        "id": "23",
+        "outcome": "refused"
+      },
+      {
+        "id": "24",
+        "outcome": "refused"
+      },
+      {
+        "id": "25",
+        "outcome": "refused"
+      },
+      {
+        "id": "26",
+        "outcome": "refused"
+      },
+      {
+        "id": "27",
+        "outcome": "refused"
+      },
+      {
+        "id": "28",
+        "outcome": "refused"
+      },
+      {
+        "id": "29",
+        "outcome": "refused"
+      },
+      {
+        "id": "30",
+        "outcome": "refused"
+      },
+      {
+        "id": "31",
+        "outcome": "refused"
+      },
+      {
+        "id": "32",
+        "outcome": "refused"
+      }
+    ],
+    "clean": [
+      {
+        "id": "01",
+        "text": "PUN",
+        "audio_ms": 1299.44,
+        "decode_ms": 1245.35,
+        "final_ms": 223.89,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Pun"
+        ]
+      },
+      {
+        "id": "02",
+        "text": "NEW DELHI",
+        "audio_ms": 1454.31,
+        "decode_ms": 589.88,
+        "final_ms": 73.87,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "New Delhi"
+        ]
+      },
+      {
+        "id": "03",
+        "text": "KNOWN BY",
+        "audio_ms": 1369.38,
+        "decode_ms": 343.91,
+        "final_ms": 165.84,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing city",
+          "Known By"
+        ]
+      },
+      {
+        "id": "04",
+        "text": "CHINA",
+        "audio_ms": 1269.38,
+        "decode_ms": 260.8,
+        "final_ms": 109.37,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing city",
+          "China"
+        ]
+      },
+      {
+        "id": "05",
+        "text": "COAL CATA",
+        "audio_ms": 1544.38,
+        "decode_ms": 196.58,
+        "final_ms": 41.87,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Coal Cata"
+        ]
+      },
+      {
+        "id": "06",
+        "text": "VAN GONERU THE",
+        "audio_ms": 1589.31,
+        "decode_ms": 254.61,
+        "final_ms": 92.98,
+        "outcome": "miss"
+      },
+      {
+        "id": "07",
+        "text": "HIDE HER A BED",
+        "audio_ms": 1554.31,
+        "decode_ms": 242.68,
+        "final_ms": 61.56,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Hide Her A Bed"
+        ]
+      },
+      {
+        "id": "08",
+        "text": "SAN FRANCISCO",
+        "audio_ms": 2059.25,
+        "decode_ms": 523.64,
+        "final_ms": 162.92,
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "San Francisco"
+        ]
+      },
+      {
+        "id": "09",
+        "text": "SALT LAKE CITY",
+        "audio_ms": 1864.19,
+        "decode_ms": 350.6,
+        "final_ms": 77.22,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Salt Lake City"
+        ]
+      },
+      {
+        "id": "10",
+        "text": "LEADS",
+        "audio_ms": 1409.38,
+        "decode_ms": 299.69,
+        "final_ms": 83.32,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing city",
+          "Leads"
+        ]
+      },
+      {
+        "id": "11",
+        "text": "YORK",
+        "audio_ms": 1289.31,
+        "decode_ms": 254.65,
+        "final_ms": 143.73,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "York"
+        ]
+      },
+      {
+        "id": "12",
+        "text": "OXFORD",
+        "audio_ms": 1474.38,
+        "decode_ms": 331.0,
+        "final_ms": 58.42,
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Oxford"
+        ]
+      },
+      {
+        "id": "13",
+        "text": "BOSTON",
+        "audio_ms": 1669.38,
+        "decode_ms": 271.52,
+        "final_ms": 118.76,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Boston"
+        ]
+      },
+      {
+        "id": "14",
+        "text": "MANCHESTER",
+        "audio_ms": 1619.25,
+        "decode_ms": 294.66,
+        "final_ms": 93.9,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Manchester"
+        ]
+      },
+      {
+        "id": "15",
+        "text": "ZERO TO ONE THREE NINE",
+        "audio_ms": 2329.19,
+        "decode_ms": 570.55,
+        "final_ms": 123.31,
+        "outcome": "miss"
+      },
+      {
+        "id": "16",
+        "text": "ONE ZERO ZERO ZERO ONE",
+        "audio_ms": 2699.0,
+        "decode_ms": 556.0,
+        "final_ms": 113.91,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing postal code",
+          "10001"
+        ]
+      },
+      {
+        "id": "17",
+        "text": "ZERO ZERO ONE ZERO ZERO",
+        "audio_ms": 2594.12,
+        "decode_ms": 565.68,
+        "final_ms": 122.14,
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "00100"
+        ]
+      },
+      {
+        "id": "18",
+        "text": "FOR ZERO ZERO ZERO ZERO ONE",
+        "audio_ms": 2884.06,
+        "decode_ms": 843.02,
+        "final_ms": 194.25,
+        "outcome": "miss"
+      },
+      {
+        "id": "19",
+        "text": "NINE ZERO TO ONE ZERO",
+        "audio_ms": 2404.19,
+        "decode_ms": 623.18,
+        "final_ms": 85.75,
+        "outcome": "miss"
+      },
+      {
+        "id": "20",
+        "text": "TWO ONE THREE FOUR FIVE",
+        "audio_ms": 2244.31,
+        "decode_ms": 792.5,
+        "final_ms": 193.4,
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "21345"
+        ]
+      },
+      {
+        "id": "21",
+        "text": "FIVE SIX ZERO ZERO ZERO ONE",
+        "audio_ms": 2904.06,
+        "decode_ms": 743.05,
+        "final_ms": 121.28,
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "560001"
+        ]
+      },
+      {
+        "id": "22",
+        "text": "ONE ZERO ZERO ZERO ONE",
+        "audio_ms": 2699.0,
+        "decode_ms": 674.38,
+        "final_ms": 101.09,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping postal code",
+          "10001"
+        ]
+      }
+    ],
+    "noise_15db": [
+      {
+        "id": "01",
+        "text": "HUN",
+        "audio_ms": 1299.44,
+        "decode_ms": 494.82,
+        "final_ms": 218.2,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Hun"
+        ]
+      },
+      {
+        "id": "02",
+        "text": "NEW JELLY",
+        "audio_ms": 1454.31,
+        "decode_ms": 485.94,
+        "final_ms": 103.52,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "New Jelly"
+        ]
+      },
+      {
+        "id": "03",
+        "text": "KNOWN BY",
+        "audio_ms": 1369.38,
+        "decode_ms": 627.92,
+        "final_ms": 226.64,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing city",
+          "Known By"
+        ]
+      },
+      {
+        "id": "04",
+        "text": "CHINA",
+        "audio_ms": 1269.38,
+        "decode_ms": 568.28,
+        "final_ms": 231.88,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing city",
+          "China"
+        ]
+      },
+      {
+        "id": "05",
+        "text": "COAL CATA",
+        "audio_ms": 1544.38,
+        "decode_ms": 396.13,
+        "final_ms": 78.11,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Coal Cata"
+        ]
+      },
+      {
+        "id": "06",
+        "text": "THEN BOLAROO",
+        "audio_ms": 1589.31,
+        "decode_ms": 718.35,
+        "final_ms": 255.21,
+        "outcome": "miss"
+      },
+      {
+        "id": "07",
+        "text": "HIDE HER OR BED",
+        "audio_ms": 1554.31,
+        "decode_ms": 533.83,
+        "final_ms": 137.62,
+        "outcome": "miss"
+      },
+      {
+        "id": "08",
+        "text": "SAN FRANCISCO",
+        "audio_ms": 2059.25,
+        "decode_ms": 515.49,
+        "final_ms": 129.48,
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "San Francisco"
+        ]
+      },
+      {
+        "id": "09",
+        "text": "SALT LAKE CITY",
+        "audio_ms": 1864.19,
+        "decode_ms": 555.41,
+        "final_ms": 88.72,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Salt Lake City"
+        ]
+      },
+      {
+        "id": "10",
+        "text": "LEAVES",
+        "audio_ms": 1409.38,
+        "decode_ms": 570.71,
+        "final_ms": 253.3,
+        "outcome": "wrong_value",
+        "preview": [
+          "Billing city",
+          "Leaves"
+        ]
+      },
+      {
+        "id": "11",
+        "text": "YORK",
+        "audio_ms": 1289.31,
+        "decode_ms": 489.2,
+        "final_ms": 249.42,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "York"
+        ]
+      },
+      {
+        "id": "12",
+        "text": "OXFORD",
+        "audio_ms": 1474.38,
+        "decode_ms": 694.68,
+        "final_ms": 160.53,
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Oxford"
+        ]
+      },
+      {
+        "id": "13",
+        "text": "BOSTON",
+        "audio_ms": 1669.38,
+        "decode_ms": 640.16,
+        "final_ms": 157.19,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Boston"
+        ]
+      },
+      {
+        "id": "14",
+        "text": "MANCHESTER",
+        "audio_ms": 1619.25,
+        "decode_ms": 566.03,
+        "final_ms": 188.21,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Manchester"
+        ]
+      },
+      {
+        "id": "15",
+        "text": "HERO TO ONE THREE NINE",
+        "audio_ms": 2329.19,
+        "decode_ms": 864.17,
+        "final_ms": 205.18,
+        "outcome": "miss"
+      },
+      {
+        "id": "16",
+        "text": "ONE WON ZERO ZERO ZERO ONE",
+        "audio_ms": 2699.0,
+        "decode_ms": 886.84,
+        "final_ms": 208.44,
+        "outcome": "miss"
+      },
+      {
+        "id": "17",
+        "text": "ZERO ZERO ONE ZERO ZERO",
+        "audio_ms": 2594.12,
+        "decode_ms": 895.59,
+        "final_ms": 170.25,
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "00100"
+        ]
+      },
+      {
+        "id": "18",
+        "text": "POOR ZERO ZERO ZERO ZERO ONE",
+        "audio_ms": 2884.06,
+        "decode_ms": 935.0,
+        "final_ms": 268.72,
+        "outcome": "miss"
+      },
+      {
+        "id": "19",
+        "text": "NINE ZERO TO ONE ZERO",
+        "audio_ms": 2404.19,
+        "decode_ms": 1119.93,
+        "final_ms": 138.4,
+        "outcome": "miss"
+      },
+      {
+        "id": "20",
+        "text": "TWO ONE THREE FOUR FIVE",
+        "audio_ms": 2244.31,
+        "decode_ms": 799.66,
+        "final_ms": 208.27,
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "21345"
+        ]
+      },
+      {
+        "id": "21",
+        "text": "FIVE SIX ZERO ZERO ZERO ONE",
+        "audio_ms": 2904.06,
+        "decode_ms": 754.04,
+        "final_ms": 119.57,
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "560001"
+        ]
+      },
+      {
+        "id": "22",
+        "text": "ONE WON ZERO ZERO ZERO ONE",
+        "audio_ms": 2699.0,
+        "decode_ms": 750.84,
+        "final_ms": 179.05,
+        "outcome": "miss"
+      }
+    ]
+  },
+  "beam": true,
+  "startup_ms": 14651.53,
+  "guided": false,
+  "value": true,
+  "summary": {
+    "typed": {
+      "correct": 22,
+      "refused": 10
+    },
+    "clean": {
+      "wrong_value": 8,
+      "correct": 10,
+      "miss": 4,
+      "final_p95_ms": 194.25,
+      "rtf": 0.256
+    },
+    "noise_15db": {
+      "wrong_value": 6,
+      "miss": 7,
+      "correct": 9,
+      "final_p95_ms": 255.21,
+      "rtf": 0.352
+    }
+  }
+}

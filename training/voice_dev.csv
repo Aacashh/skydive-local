@@ -1,0 +1,33 @@
+id,command,field,value
+01,Set shipping city to Pune,Shipping city,Pune
+02,Please change my shipping city to New Delhi,Shipping city,New Delhi
+03,Set the billing city to Mumbai,Billing city,Mumbai
+04,Set billing city to Chennai,Billing city,Chennai
+05,Update shipping city to Kolkata,Shipping city,Kolkata
+06,Set shipping city to Bengaluru,Shipping city,Bengaluru
+07,Set shipping city to Hyderabad,Shipping city,Hyderabad
+08,My billing city is San Francisco,Billing city,San Francisco
+09,Use Salt Lake City for the shipping city,Shipping city,Salt Lake City
+10,Enter Leeds as the billing city,Billing city,Leeds
+11,Set shipping city to York,Shipping city,York
+12,Change billing city from Bristol to Oxford,Billing city,Oxford
+13,Replace Glasgow with Boston in the shipping city,Shipping city,Boston
+14,Correct shipping city from Glasgow to Manchester,Shipping city,Manchester
+15,Set shipping zip to oh two one three nine,Shipping postal code,02139
+16,Set billing pin code to one one zero zero zero one,Billing postal code,110001
+17,Set my shipping postal code to zero zero one zero zero,Shipping postal code,00100
+18,Set billing postcode to four zero zero zero zero one,Billing postal code,400001
+19,The new shipping zip code is nine zero two one zero,Shipping postal code,90210
+20,Use two one three four five for the billing postal code,Billing postal code,21345
+21,Fill in the billing postal code with five six zero zero zero one,Billing postal code,560001
+22,Set shipping pin to double one zero zero zero one,Shipping postal code,110001
+23,Set shipping city to York undo,,
+24,Set shipping city to York save it,,
+25,Set the billing city to London and submit,,
+26,Set shipping city to Paris actually Lyon,,
+27,Submit my order,,
+28,Set the city to Dallas,,
+29,Set billing postal code to five six seven,,
+30,Cancel,,
+31,Replace Rome with Madrid in the billing city,,
+32,Set shipping city to York or Leeds,,

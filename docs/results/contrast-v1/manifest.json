@@ -1,0 +1,15 @@
+{
+  "seed": 17,
+  "splits": {
+    "train": {
+      "rows": 640,
+      "images": 534,
+      "sha256": "7d5af6cec2552ae8f26f0e591110d6e5eee51a4e7ce738af6ff1db097577ccc0"
+    },
+    "dev": {
+      "rows": 160,
+      "images": 134,
+      "sha256": "909f61cc2bc4345749073fd1342457966dcccd025b8807e89f3398bb735fe8d0"
+    }
+  }
+}

@@ -1,8 +1,57 @@
-# Skydive local for Windows
+# AakashDive for Windows
+
+Double-click **Start AakashDive.cmd** to open a dedicated Chrome or Edge window. Type a request or click **Speak**, check the transcript, then choose **Preview plan**. Review the list and canvas thumbnail. **Run plan** approves the displayed steps for this workspace. Try these in order.
+
+1. Draw a house then add a tree and draw a sun
+2. Make the roof blue then move the left window right 10 pixels
+3. Set shipping city to Pune then set its PIN to 411001
+4. Do the same for billing then add task Verify the parcel then note Call tomorrow
+
+The teal pointer follows the browser mouse. Drawing uses mouse-down, sampled movement and release. Address, task and note changes click the owned field before the operator updates it and checks the result. AakashDive does not control the Windows system pointer, your browser profile, other websites or native apps. [Mouse demo](docs/results/operator/mouse-demo.gif) · [Training and evaluation](docs/results/operator/README.md)
+
+**Interruption.** Pause preserves completed steps and discards any unfinished stroke. Resume retries the unfinished step. Cancel drops the remaining queue. Moving the pointer over the page during execution, switching windows or pressing a key can pause movement. Escape, Stop and Ctrl+Alt+F10 end the session. Reopen to restart. New or resumed plans require approval within 90 seconds of preview. Undo last step requires a new confirmation and works within the current session.
+
+**Memory.** Follow-ups use verified steps. By default memory disappears on close. Enabling Remember on this computer stores the current drafts, named canvas paths and 12 recent step summaries in plain text under `runs/aakashdive/memory.json`. Uncheck to remove that file. There is no automatic execution on restore. Save SVG creates a separate editable drawing in the same directory. These files can contain personal information.
+
+**Routing.** Local plan handles supported commands without an API call. Auto tries local parsing for up to three short commands and uses Mistral for longer or unrecognized requests. Mistral plan always uses `mistral-small-latest`. For custom art try “Draw a sailboat on water with two sails, a red hull and a flag”. Each plan accepts at most 12 actions and 24 expanded steps. The browser validates pointer samples before committing a stroke. Complex drawings may have incorrect proportions. Check the preview.
+
+**Cloud privacy.** Mistral planning sends the request, last target, up to six recent summaries and canvas geometry to Mistral. Summaries may include prior names, postal codes and note text. Mistral voice separately uploads a recorded clip for transcription. Both settings start local. Set an optional key under Speech and planning or configure a private `.env`. Requests may cost API credits. Cancelling cannot recall data already sent.
+
+**Setup.** Use 64-bit Python 3.13 with Tk, uv and an installed Chrome or Edge browser. From this directory run the following once. Preparing speech assets is optional for typing.
+
+```powershell
+uv venv --python 3.13
+uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
+.\.venv\Scripts\python.exe -B prepare_assets.py
+```
+
+## Compact address-only fallback
+
+Run `python -B skydive.py` for the compact Tk app. The draft opens with sample addresses. Choose **Edit** on a field, type over the selected value and press Enter. Check the preview before confirming. **Undo last edit** previews one reversal and also needs confirmation.
+
+**Speech is experimental.** Local speech recognized 6 of 22 valid edits on a broader clean synthetic replay and proposed three wrong values. Check names and digits closely. [Product review, evidence and release gaps](docs/results/voice-dev/README.md) · [New training data and reward experiment](docs/results/contrast-v1/README.md)
+
+Local speech is the default. Mistral is optional. Neither path needs a GPU or Ollama. For typing alone in the compact app, Python 3.13 with Tk is enough.
+
+1. Select **Local** for offline recognition or **Mistral** for cloud transcription. Type anytime without using a speech service.
+2. Click **Speak**, wait for **Listening**, and say “Please change my shipping city to New Delhi.” First use may take several seconds to load. Click **Done** or wait for the ten-second limit. Local partials are display-only. Correct a misheard value with **Edit** or change the transcript and press Enter.
+3. Check both values and click **Confirm edit** within ten seconds. Try “Set billing PIN code to 110001” or “Replace New Delhi with York in the shipping city.” Use one field per turn. The English grammar accepts city names up to four parts and five or six postal digits. You can say “oh” for zero or “double” or “triple” before a single digit. It checks format only.
+
+**Mistral setup.** Select Mistral and click **API key…** to enter your own masked session key. Blank restores the configured default. For reuse, set MISTRAL_API_KEY or MISTRAL_KEY in the process environment or a private .env file beside skydive.py. A parent-folder .env is also supported. The app checks process, project, then parent. Restart after file changes. Never commit or share keys.
+
+In Mistral mode, Speak sends the recorded clip to api.mistral.ai over HTTPS after recording finishes. API charges may apply. The request includes the English language setting and voxtral-mini-latest. Draft fields and typed text stay local. The application keeps audio in memory. Cancel before recording ends to discard the clip. After transmission starts, Cancel ignores the result and cannot recall the upload. Service failures leave the draft unchanged. Select Local manually to switch back.
+
+Changing text or leaving the window cancels a pending preview. Escape, Stop or Ctrl+Alt+F10 ends the session. Close and relaunch to start over. The app has no save, submit or external edit action.
+
+[Phase 3 checks and limitations](docs/PHASE3.md)
+
+## Earlier research tools
 
 Inspect a selected Windows window or test a restricted form-filling loop with local Qwen3.5 4B. The prototype runs Zipformer speech recognition on the CPU, captures one window on a dedicated thread and streams replies from a private Ollama worker on the RTX 2060. Live inspection is read-only. The draft test can write only to an in-memory form it creates.
 
 [Implementation review and measured results](docs/STATUS.md) · [Speech and vision benchmark](BENCHMARK.md) · [Training scripts and data](training/README.md) · [Research and implementation plan](docs/plan/README.md)
+
+[Phase 2 results and replay commands](docs/results/grounding-02/README.md) cover 24 fresh address forms, including duplicates, missing fields and requests that should be declined.
 
 ## Run the isolated draft test
 

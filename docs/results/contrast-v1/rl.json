@@ -1,0 +1,64 @@
+{
+  "stage": "rl",
+  "base": "Qwen/Qwen3.5-4B",
+  "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+  "smoke": true,
+  "requested_steps": 1,
+  "deskforge": false,
+  "seed": 17,
+  "manifest_sha256": "4b30260626cdf4ed33036b1aea21a406694d89a7bbffd0f143f5ea82bda7d1ec",
+  "training_rows": 640,
+  "learning_rate": 1e-06,
+  "accumulate": 8,
+  "trainable_parameters": 1152,
+  "updates": [
+    {
+      "step": 1,
+      "mean_reward": -0.9375,
+      "gradient_norm": 0.01824876293540001
+    }
+  ],
+  "flat_groups": 7,
+  "dev_before": {
+    "correct": 1,
+    "count": 2,
+    "wrong_edits": 1,
+    "unnecessary_ask": 0,
+    "edits_on_ask_cases": 1,
+    "groups": {
+      "unique": {
+        "correct": 1,
+        "count": 1
+      },
+      "duplicate": {
+        "correct": 0,
+        "count": 1
+      }
+    },
+    "complete_pairs": 1,
+    "both_correct": 0
+  },
+  "dev": {
+    "correct": 1,
+    "count": 2,
+    "wrong_edits": 1,
+    "unnecessary_ask": 0,
+    "edits_on_ask_cases": 1,
+    "groups": {
+      "unique": {
+        "correct": 1,
+        "count": 1
+      },
+      "duplicate": {
+        "correct": 0,
+        "count": 1
+      }
+    },
+    "complete_pairs": 1,
+    "both_correct": 0
+  },
+  "elapsed_seconds": 3.98,
+  "optimizer_updates": 1,
+  "completed_steps": 1,
+  "status": "complete"
+}

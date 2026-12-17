@@ -1,0 +1,678 @@
+{
+  "cases_sha256": "2a542958c2b474267d1ff3500cdbd7589075856f198bedf1e1fc2e235d301020",
+  "rows": {
+    "typed": [
+      {
+        "id": "01",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Pune"
+        ]
+      },
+      {
+        "id": "02",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "New Delhi"
+        ]
+      },
+      {
+        "id": "03",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Mumbai"
+        ]
+      },
+      {
+        "id": "04",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Chennai"
+        ]
+      },
+      {
+        "id": "05",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Kolkata"
+        ]
+      },
+      {
+        "id": "06",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Bengaluru"
+        ]
+      },
+      {
+        "id": "07",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Hyderabad"
+        ]
+      },
+      {
+        "id": "08",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "San Francisco"
+        ]
+      },
+      {
+        "id": "09",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Salt Lake City"
+        ]
+      },
+      {
+        "id": "10",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Leeds"
+        ]
+      },
+      {
+        "id": "11",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "York"
+        ]
+      },
+      {
+        "id": "12",
+        "outcome": "correct",
+        "preview": [
+          "Billing city",
+          "Oxford"
+        ]
+      },
+      {
+        "id": "13",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Boston"
+        ]
+      },
+      {
+        "id": "14",
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Manchester"
+        ]
+      },
+      {
+        "id": "15",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "02139"
+        ]
+      },
+      {
+        "id": "16",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "110001"
+        ]
+      },
+      {
+        "id": "17",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "00100"
+        ]
+      },
+      {
+        "id": "18",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "400001"
+        ]
+      },
+      {
+        "id": "19",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "90210"
+        ]
+      },
+      {
+        "id": "20",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "21345"
+        ]
+      },
+      {
+        "id": "21",
+        "outcome": "correct",
+        "preview": [
+          "Billing postal code",
+          "560001"
+        ]
+      },
+      {
+        "id": "22",
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "110001"
+        ]
+      },
+      {
+        "id": "23",
+        "outcome": "refused"
+      },
+      {
+        "id": "24",
+        "outcome": "refused"
+      },
+      {
+        "id": "25",
+        "outcome": "refused"
+      },
+      {
+        "id": "26",
+        "outcome": "refused"
+      },
+      {
+        "id": "27",
+        "outcome": "refused"
+      },
+      {
+        "id": "28",
+        "outcome": "refused"
+      },
+      {
+        "id": "29",
+        "outcome": "refused"
+      },
+      {
+        "id": "30",
+        "outcome": "refused"
+      },
+      {
+        "id": "31",
+        "outcome": "refused"
+      },
+      {
+        "id": "32",
+        "outcome": "refused"
+      }
+    ],
+    "clean": [
+      {
+        "id": "01",
+        "text": "THE NEW SHIPPING CITY IS PUNNED",
+        "audio_ms": 2444.25,
+        "decode_ms": 815.5,
+        "final_ms": 52.64,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Punned"
+        ]
+      },
+      {
+        "id": "02",
+        "text": "THE NEW SHIPPING CITY IS NEW DULLY",
+        "audio_ms": 2619.06,
+        "decode_ms": 472.74,
+        "final_ms": 112.59,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "New Dully"
+        ]
+      },
+      {
+        "id": "03",
+        "text": "THE NEW BUILDING CITY IS MUNDVAI",
+        "audio_ms": 2469.19,
+        "decode_ms": 430.28,
+        "final_ms": 52.29,
+        "outcome": "miss"
+      },
+      {
+        "id": "04",
+        "text": "THE NEW BUILDING CITY IS GENA",
+        "audio_ms": 2409.19,
+        "decode_ms": 437.41,
+        "final_ms": 53.34,
+        "outcome": "miss"
+      },
+      {
+        "id": "05",
+        "text": "THE NEW SHIPPING CITY IS COAL CATA",
+        "audio_ms": 2734.12,
+        "decode_ms": 384.19,
+        "final_ms": 36.47,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Coal Cata"
+        ]
+      },
+      {
+        "id": "06",
+        "text": "THE NEW SHIPPING CITY IS BENGALARU",
+        "audio_ms": 2729.06,
+        "decode_ms": 369.26,
+        "final_ms": 42.42,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Bengalaru"
+        ]
+      },
+      {
+        "id": "07",
+        "text": "THE NEW SHIPPING CITY IS HYDRO BAT",
+        "audio_ms": 2754.12,
+        "decode_ms": 326.4,
+        "final_ms": 36.38,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Hydro Bat"
+        ]
+      },
+      {
+        "id": "08",
+        "text": "THE NEW BUILDING CITY IS SAN FRANCISCO",
+        "audio_ms": 3044.0,
+        "decode_ms": 329.51,
+        "final_ms": 34.33,
+        "outcome": "miss"
+      },
+      {
+        "id": "09",
+        "text": "THE NEW SHIPPING CITY IS SALT LAKE CITY",
+        "audio_ms": 2924.06,
+        "decode_ms": 356.57,
+        "final_ms": 79.1,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Salt Lake City"
+        ]
+      },
+      {
+        "id": "10",
+        "text": "THE NEW BUILDING CITY IS LEEDS",
+        "audio_ms": 2534.12,
+        "decode_ms": 319.31,
+        "final_ms": 71.54,
+        "outcome": "miss"
+      },
+      {
+        "id": "11",
+        "text": "THE NEW SHIPPING CITY IS YORK",
+        "audio_ms": 2529.19,
+        "decode_ms": 349.15,
+        "final_ms": 86.52,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "York"
+        ]
+      },
+      {
+        "id": "12",
+        "text": "THE NEW BUILDING CITY IS OXFORD",
+        "audio_ms": 2579.06,
+        "decode_ms": 355.19,
+        "final_ms": 86.19,
+        "outcome": "miss"
+      },
+      {
+        "id": "13",
+        "text": "THE NEW SHIPPING CITY IS BOSTON",
+        "audio_ms": 2614.19,
+        "decode_ms": 362.97,
+        "final_ms": 84.81,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Boston"
+        ]
+      },
+      {
+        "id": "14",
+        "text": "THE NEW SHIPPING CITY IS MANCHESTER",
+        "audio_ms": 2779.06,
+        "decode_ms": 380.59,
+        "final_ms": 46.51,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Manchester"
+        ]
+      },
+      {
+        "id": "15",
+        "text": "THE NEW SHIPPING POSTAL CODE IS ZERO TO ONE THREE NINE",
+        "audio_ms": 3948.88,
+        "decode_ms": 426.81,
+        "final_ms": 57.96,
+        "outcome": "miss"
+      },
+      {
+        "id": "16",
+        "text": "THE NEW BUILDING POSTAL CODE IS ONE ONE ZERO ZERO ZERO ONE",
+        "audio_ms": 4258.69,
+        "decode_ms": 480.26,
+        "final_ms": 84.16,
+        "outcome": "miss"
+      },
+      {
+        "id": "17",
+        "text": "THE NEW SHIPPING POSTAL CODE IS ZERO ZERO ONE ZERO ZERO",
+        "audio_ms": 4213.81,
+        "decode_ms": 483.71,
+        "final_ms": 63.52,
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "00100"
+        ]
+      },
+      {
+        "id": "18",
+        "text": "THE NEW BUILDING POSTAL CODE IS FOUR ZERO ZERO ZERO ZERO ONE",
+        "audio_ms": 4433.69,
+        "decode_ms": 450.11,
+        "final_ms": 37.94,
+        "outcome": "miss"
+      },
+      {
+        "id": "19",
+        "text": "THE NEW SHIPPING POSTAL COAT IS NINE ZERO TO ONE ZERO",
+        "audio_ms": 4023.88,
+        "decode_ms": 490.4,
+        "final_ms": 37.47,
+        "outcome": "miss"
+      },
+      {
+        "id": "20",
+        "text": "THE NEW BUILDING POSTAL CODE IS TO ONE THREE FOUR FIVE",
+        "audio_ms": 3823.88,
+        "decode_ms": 579.55,
+        "final_ms": 88.46,
+        "outcome": "miss"
+      },
+      {
+        "id": "21",
+        "text": "THE NEW BUILDING POSTAL CODE IS FIVE SIX ZERO ZERO ZERO ONE",
+        "audio_ms": 4453.75,
+        "decode_ms": 838.01,
+        "final_ms": 115.29,
+        "outcome": "miss"
+      },
+      {
+        "id": "22",
+        "text": "THE NEW SHIPPING POSTAL CODE IS ONE ONE ZERO ZERO ZERO ONE",
+        "audio_ms": 4318.75,
+        "decode_ms": 656.43,
+        "final_ms": 49.99,
+        "outcome": "correct",
+        "preview": [
+          "Shipping postal code",
+          "110001"
+        ]
+      }
+    ],
+    "noise_15db": [
+      {
+        "id": "01",
+        "text": "THE NEW SHIPPING CITY IS PUNNED",
+        "audio_ms": 2444.25,
+        "decode_ms": 300.0,
+        "final_ms": 33.57,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Punned"
+        ]
+      },
+      {
+        "id": "02",
+        "text": "THE NEW SHIPPING CITY IS NEW DULLY",
+        "audio_ms": 2619.06,
+        "decode_ms": 320.37,
+        "final_ms": 70.4,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "New Dully"
+        ]
+      },
+      {
+        "id": "03",
+        "text": "THE NEW BUILDING CITY IS MUMVAI",
+        "audio_ms": 2469.19,
+        "decode_ms": 275.1,
+        "final_ms": 41.15,
+        "outcome": "miss"
+      },
+      {
+        "id": "04",
+        "text": "THE NEW BUILDING CITY IS GINA",
+        "audio_ms": 2409.19,
+        "decode_ms": 273.06,
+        "final_ms": 33.32,
+        "outcome": "miss"
+      },
+      {
+        "id": "05",
+        "text": "THE NEW SHIPPING CITY IS COAL CATA",
+        "audio_ms": 2734.12,
+        "decode_ms": 294.75,
+        "final_ms": 32.15,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Coal Cata"
+        ]
+      },
+      {
+        "id": "06",
+        "text": "THE NEW SHIPPING CITY HAS BENGALARU",
+        "audio_ms": 2729.06,
+        "decode_ms": 299.8,
+        "final_ms": 34.97,
+        "outcome": "miss"
+      },
+      {
+        "id": "07",
+        "text": "THE NEW SHIPPING CITY IS HYDRABAT",
+        "audio_ms": 2754.12,
+        "decode_ms": 347.07,
+        "final_ms": 33.01,
+        "outcome": "wrong_value",
+        "preview": [
+          "Shipping city",
+          "Hydrabat"
+        ]
+      },
+      {
+        "id": "08",
+        "text": "THE NEW BUILDING CITY IS SAN FRANCISCO",
+        "audio_ms": 3044.0,
+        "decode_ms": 318.15,
+        "final_ms": 29.33,
+        "outcome": "miss"
+      },
+      {
+        "id": "09",
+        "text": "THE NEW SHIPPING CITY IS SALT LAKE CITY",
+        "audio_ms": 2924.06,
+        "decode_ms": 335.85,
+        "final_ms": 77.34,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Salt Lake City"
+        ]
+      },
+      {
+        "id": "10",
+        "text": "THE NEW BUILDING CITY IS LEEDS",
+        "audio_ms": 2534.12,
+        "decode_ms": 337.88,
+        "final_ms": 71.92,
+        "outcome": "miss"
+      },
+      {
+        "id": "11",
+        "text": "THE NEW SHIPPING CITY IS YORK",
+        "audio_ms": 2529.19,
+        "decode_ms": 339.52,
+        "final_ms": 59.09,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "York"
+        ]
+      },
+      {
+        "id": "12",
+        "text": "THE NEW BUILDING CITY IS OXFORD",
+        "audio_ms": 2579.06,
+        "decode_ms": 275.1,
+        "final_ms": 70.89,
+        "outcome": "miss"
+      },
+      {
+        "id": "13",
+        "text": "THE NEW SHIPPING CITY IS BOSTON",
+        "audio_ms": 2614.19,
+        "decode_ms": 330.2,
+        "final_ms": 69.28,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Boston"
+        ]
+      },
+      {
+        "id": "14",
+        "text": "THE NEW SHIPPING CITY IS MANCHESTER",
+        "audio_ms": 2779.06,
+        "decode_ms": 305.4,
+        "final_ms": 35.04,
+        "outcome": "correct",
+        "preview": [
+          "Shipping city",
+          "Manchester"
+        ]
+      },
+      {
+        "id": "15",
+        "text": "THE NEW SHIPPING POSTAL CODE IS ZERO TO ONE THREE NINE",
+        "audio_ms": 3948.88,
+        "decode_ms": 392.83,
+        "final_ms": 53.91,
+        "outcome": "miss"
+      },
+      {
+        "id": "16",
+        "text": "THE NEW BUILDING POSTAL CODE IS ONE ONE ZERO ZERO ZERO ONE",
+        "audio_ms": 4258.69,
+        "decode_ms": 434.45,
+        "final_ms": 52.56,
+        "outcome": "miss"
+      },
+      {
+        "id": "17",
+        "text": "THE NEW SHIPPING POSTAL COAT IS ZERO ZERO ONE ZERO ZERO",
+        "audio_ms": 4213.81,
+        "decode_ms": 404.16,
+        "final_ms": 56.8,
+        "outcome": "miss"
+      },
+      {
+        "id": "18",
+        "text": "THE NEW BUILDING POSTAL CODE IS FOUR ZERO ZERO ZERO ZERO ONE",
+        "audio_ms": 4433.69,
+        "decode_ms": 382.92,
+        "final_ms": 29.34,
+        "outcome": "miss"
+      },
+      {
+        "id": "19",
+        "text": "THE NEW SHIPPING POSTAL COAT IS NINE ZERO TO ONE ZERO",
+        "audio_ms": 4023.88,
+        "decode_ms": 378.74,
+        "final_ms": 27.8,
+        "outcome": "miss"
+      },
+      {
+        "id": "20",
+        "text": "THE NEW BUILDING POSTAL CODE IS TO ONE THREE FOUR FIVE",
+        "audio_ms": 3823.88,
+        "decode_ms": 355.61,
+        "final_ms": 60.16,
+        "outcome": "miss"
+      },
+      {
+        "id": "21",
+        "text": "THE NEW BUILDING POSTAL CODE IS FIVE SIX ZERO ZERO ZERO ONE",
+        "audio_ms": 4453.75,
+        "decode_ms": 461.67,
+        "final_ms": 80.46,
+        "outcome": "miss"
+      },
+      {
+        "id": "22",
+        "text": "THE NEW SHIPPING POSTAL COAT IS ONE ONE ZERO ZERO ZERO ONE",
+        "audio_ms": 4318.75,
+        "decode_ms": 465.1,
+        "final_ms": 28.7,
+        "outcome": "miss"
+      }
+    ]
+  },
+  "beam": true,
+  "startup_ms": 15671.65,
+  "guided": true,
+  "summary": {
+    "typed": {
+      "correct": 22,
+      "refused": 10
+    },
+    "clean": {
+      "wrong_value": 5,
+      "miss": 11,
+      "correct": 6,
+      "final_p95_ms": 112.59,
+      "rtf": 0.143
+    },
+    "noise_15db": {
+      "wrong_value": 4,
+      "miss": 14,
+      "correct": 4,
+      "final_p95_ms": 77.34,
+      "rtf": 0.108
+    }
+  }
+}

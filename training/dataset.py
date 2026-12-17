@@ -114,13 +114,17 @@ def public_examples(path, seed):
 
 
 def build(destination, seed=17, count=1000, archive=None):
-    destination.mkdir(exist_ok=True, parents=True)
-    manifest = {"seed": seed, "splits": {}}
-    image_sets = {}
     sources = {split: synthetic(split, count if split == "train" else max(20, count // 5), seed)
                for split in SPLITS}
     if archive:
         sources["deskforge_train"] = public_examples(archive, seed)
+    write_splits(destination, seed, sources)
+
+
+def write_splits(destination, seed, sources):
+    destination.mkdir(exist_ok=True, parents=True)
+    manifest = {"seed": seed, "splits": {}}
+    image_sets = {}
     for split, examples in sources.items():
         images = destination / split
         images.mkdir(exist_ok=True)
