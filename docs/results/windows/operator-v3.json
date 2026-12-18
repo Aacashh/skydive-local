@@ -1,0 +1,39 @@
+{
+  "train": {
+    "tasks": 8192,
+    "views": 131072,
+    "scenarios": {
+      "clean": 3072,
+      "late": 2048,
+      "duplicate": 1024,
+      "missing": 1024,
+      "ambiguous": 1024
+    },
+    "sha256": "6f03ff903e7765a97acce9550dbe042c9959b1c6b7f193f3489108fc67544fd7"
+  },
+  "dev": {
+    "tasks": 512,
+    "views": 8192,
+    "scenarios": {
+      "clean": 192,
+      "late": 128,
+      "duplicate": 64,
+      "missing": 64,
+      "ambiguous": 64
+    },
+    "sha256": "a903e39e4c332fb7f91b88235d72c7b5339a3851ae68ec64a33be9d8b8b40fc0"
+  },
+  "test": {
+    "tasks": 1024,
+    "views": 16384,
+    "scenarios": {
+      "clean": 384,
+      "late": 256,
+      "duplicate": 128,
+      "missing": 128,
+      "ambiguous": 128
+    },
+    "sha256": "38a49d666c82a192bf48fbdcc7a7c0795dcf23d782a2dc7bb61616792b6164ad"
+  },
+  "atlas_sha256": "1ba0c686541127bfb0ba7f55e9aee89de20d6091ed01d05572d7b6eab77cc316"
+}

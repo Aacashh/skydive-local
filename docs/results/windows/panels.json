@@ -1,0 +1,521 @@
+{
+  "keys": {
+    "size": [
+      570,
+      395
+    ],
+    "items": [
+      {
+        "name": "Percent",
+        "id": "percentButton",
+        "role": "ButtonControl",
+        "box": [
+          0,
+          0,
+          141,
+          63
+        ]
+      },
+      {
+        "name": "Clear entry",
+        "id": "clearEntryButton",
+        "role": "ButtonControl",
+        "box": [
+          143,
+          0,
+          284,
+          63
+        ]
+      },
+      {
+        "name": "Clear",
+        "id": "clearButton",
+        "role": "ButtonControl",
+        "box": [
+          286,
+          0,
+          427,
+          63
+        ]
+      },
+      {
+        "name": "Backspace",
+        "id": "backSpaceButton",
+        "role": "ButtonControl",
+        "box": [
+          429,
+          0,
+          570,
+          63
+        ]
+      },
+      {
+        "name": "Reciprocal",
+        "id": "invertButton",
+        "role": "ButtonControl",
+        "box": [
+          0,
+          66,
+          141,
+          129
+        ]
+      },
+      {
+        "name": "Square",
+        "id": "xpower2Button",
+        "role": "ButtonControl",
+        "box": [
+          143,
+          66,
+          284,
+          129
+        ]
+      },
+      {
+        "name": "Square root",
+        "id": "squareRootButton",
+        "role": "ButtonControl",
+        "box": [
+          286,
+          66,
+          427,
+          129
+        ]
+      },
+      {
+        "name": "Divide by",
+        "id": "divideButton",
+        "role": "ButtonControl",
+        "box": [
+          429,
+          66,
+          570,
+          129
+        ]
+      },
+      {
+        "name": "Multiply by",
+        "id": "multiplyButton",
+        "role": "ButtonControl",
+        "box": [
+          429,
+          133,
+          570,
+          196
+        ]
+      },
+      {
+        "name": "Minus",
+        "id": "minusButton",
+        "role": "ButtonControl",
+        "box": [
+          429,
+          198,
+          570,
+          261
+        ]
+      },
+      {
+        "name": "Plus",
+        "id": "plusButton",
+        "role": "ButtonControl",
+        "box": [
+          429,
+          264,
+          570,
+          327
+        ]
+      },
+      {
+        "name": "Equals",
+        "id": "equalButton",
+        "role": "ButtonControl",
+        "box": [
+          429,
+          330,
+          570,
+          394
+        ]
+      },
+      {
+        "name": "Zero",
+        "id": "num0Button",
+        "role": "ButtonControl",
+        "box": [
+          143,
+          331,
+          284,
+          394
+        ]
+      },
+      {
+        "name": "One",
+        "id": "num1Button",
+        "role": "ButtonControl",
+        "box": [
+          0,
+          264,
+          141,
+          328
+        ]
+      },
+      {
+        "name": "Two",
+        "id": "num2Button",
+        "role": "ButtonControl",
+        "box": [
+          143,
+          264,
+          284,
+          328
+        ]
+      },
+      {
+        "name": "Three",
+        "id": "num3Button",
+        "role": "ButtonControl",
+        "box": [
+          286,
+          264,
+          427,
+          328
+        ]
+      },
+      {
+        "name": "Four",
+        "id": "num4Button",
+        "role": "ButtonControl",
+        "box": [
+          0,
+          199,
+          141,
+          262
+        ]
+      },
+      {
+        "name": "Five",
+        "id": "num5Button",
+        "role": "ButtonControl",
+        "box": [
+          143,
+          199,
+          284,
+          262
+        ]
+      },
+      {
+        "name": "Six",
+        "id": "num6Button",
+        "role": "ButtonControl",
+        "box": [
+          286,
+          199,
+          427,
+          262
+        ]
+      },
+      {
+        "name": "Seven",
+        "id": "num7Button",
+        "role": "ButtonControl",
+        "box": [
+          0,
+          132,
+          141,
+          195
+        ]
+      },
+      {
+        "name": "Eight",
+        "id": "num8Button",
+        "role": "ButtonControl",
+        "box": [
+          143,
+          132,
+          284,
+          195
+        ]
+      },
+      {
+        "name": "Nine",
+        "id": "num9Button",
+        "role": "ButtonControl",
+        "box": [
+          286,
+          132,
+          427,
+          195
+        ]
+      },
+      {
+        "name": "Decimal separator",
+        "id": "decimalSeparatorButton",
+        "role": "ButtonControl",
+        "box": [
+          286,
+          331,
+          427,
+          394
+        ]
+      },
+      {
+        "name": "Positive negative",
+        "id": "negateButton",
+        "role": "ButtonControl",
+        "box": [
+          0,
+          332,
+          141,
+          395
+        ]
+      }
+    ]
+  },
+  "tools": {
+    "size": [
+      140,
+      90
+    ],
+    "items": [
+      {
+        "name": "Pencil",
+        "id": "PencilTool",
+        "role": "ButtonControl",
+        "box": [
+          0,
+          0,
+          40,
+          40
+        ]
+      },
+      {
+        "name": "Fill",
+        "id": "",
+        "role": "ButtonControl",
+        "box": [
+          50,
+          0,
+          90,
+          40
+        ]
+      },
+      {
+        "name": "Text",
+        "id": "",
+        "role": "ButtonControl",
+        "box": [
+          100,
+          0,
+          140,
+          40
+        ]
+      },
+      {
+        "name": "Eraser",
+        "id": "EraserTool",
+        "role": "ButtonControl",
+        "box": [
+          0,
+          50,
+          40,
+          90
+        ]
+      },
+      {
+        "name": "Colour picker",
+        "id": "",
+        "role": "ButtonControl",
+        "box": [
+          50,
+          50,
+          90,
+          90
+        ]
+      },
+      {
+        "name": "Magnifier",
+        "id": "",
+        "role": "ButtonControl",
+        "box": [
+          100,
+          50,
+          140,
+          90
+        ]
+      }
+    ]
+  },
+  "palette": {
+    "size": [
+      300,
+      60
+    ],
+    "items": [
+      {
+        "name": "Black",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          0,
+          0,
+          30,
+          30
+        ]
+      },
+      {
+        "name": "Grey",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          30,
+          0,
+          60,
+          30
+        ]
+      },
+      {
+        "name": "Red",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          90,
+          0,
+          120,
+          30
+        ]
+      },
+      {
+        "name": "Orange",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          120,
+          0,
+          150,
+          30
+        ]
+      },
+      {
+        "name": "Yellow",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          150,
+          0,
+          180,
+          30
+        ]
+      },
+      {
+        "name": "Green",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          180,
+          0,
+          210,
+          30
+        ]
+      },
+      {
+        "name": "Turquoise",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          210,
+          0,
+          240,
+          30
+        ]
+      },
+      {
+        "name": "Indigo",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          240,
+          0,
+          270,
+          30
+        ]
+      },
+      {
+        "name": "Purple",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          270,
+          0,
+          300,
+          30
+        ]
+      },
+      {
+        "name": "White",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          0,
+          30,
+          30,
+          60
+        ]
+      },
+      {
+        "name": "Brown",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          60,
+          30,
+          90,
+          60
+        ]
+      },
+      {
+        "name": "Rose",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          90,
+          30,
+          120,
+          60
+        ]
+      },
+      {
+        "name": "Gold",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          120,
+          30,
+          150,
+          60
+        ]
+      },
+      {
+        "name": "Lime",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          180,
+          30,
+          210,
+          60
+        ]
+      },
+      {
+        "name": "Lavender",
+        "id": "",
+        "role": "ListItemControl",
+        "box": [
+          270,
+          30,
+          300,
+          60
+        ]
+      }
+    ]
+  }
+}

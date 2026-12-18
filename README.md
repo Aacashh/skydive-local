@@ -1,5 +1,22 @@
 # AakashDive for Windows
 
+## Windows experiment
+
+Double-click **Start AakashDive Windows.cmd**. Choose **Preview**, review the full task list and artwork, then **Run on Windows** within 90 seconds. **Ctrl+Alt+F10** stops execution. Use **Stop** to discard a pending plan. An in-flight cloud request may still finish. Stopping leaves existing changes in place.
+
+Click **Speak (Voxtral)** or press **F8** in the panel to dictate a command. The app streams the selected Windows microphone to Mistral for speech detection and transcription until the end of your turn, up to 20 seconds. **Done** ends the recording early. Review or edit the transcript, then preview and approve the task as usual. Try saying “Calculate 42 times 7, then write the result in Notepad, then draw a house in Paint.”
+
+Try `Calculate 42 * 7 then note Total = {result} then draw a house and a tree in Paint`. Use English Windows 11 with standard Calculator, modern Notepad and Paint. Run as a normal user on an unlocked desktop. Keep the active app focused and avoid typing during execution.
+
+* **Separate Dive cursor** indicates the target while UI Automation invokes Calculator controls and focuses a fresh Notepad editor. Notepad uses verified keyboard input. Drawing runs in a separate 640 × 400 window, writes a new PNG under `runs/windows`, checks the saved pixels and opens it in Paint. This mode does not require physical mouse motion. Uncheck the option for physical clicks and freehand Paint strokes. In physical mode pointer movement during input stops execution.
+* **Auto** starts enabled when a Mistral key is configured. Short supported commands stay local. For complex tasks, Preview can send the full typed request to `mistral-5-flash`, including any note text in that request. Custom art can require a separate drawing request. Calls can cost credits. No screenshots, app observations or earlier task history are included. Uncheck Auto for local-only use.
+* **GUI-Owl v3** optionally checks candidate button crops on the local GPU. It uses the reward adapter in `training/output/aakash-l4-12a21918f9` and the pinned base in `training/output/owl-base`. A disagreement stops the task. Independent drawing bypasses native Paint buttons. The first run can take around two minutes to load the model. Loaded weights are reused for up to three minutes between runs, and visual decisions are cleared after each run.
+* Each task has at most six steps. Calculator supports two whole numbers with +, - or *. A one-line draft can reference the latest verified calculation in **this run** using `{result}`. Preview changes, expiry and terminal events clear the plan. The panel clears the request on success. Windows applications, starter documents and PNGs can retain data after the task ends. Use Save in Notepad to keep edits.
+
+[Workflow results and inference checks](docs/results/windows/workflows-v3.md) · [Training recipe](docs/results/windows/dataset-v2.md) · [Physical Paint example](docs/results/windows/paint.png)
+
+## Browser workspace
+
 Double-click **Start AakashDive.cmd** to open a dedicated Chrome or Edge window. Type a request or click **Speak**, check the transcript, then choose **Preview plan**. Review the list and canvas thumbnail. **Run plan** approves the displayed steps for this workspace. Try these in order.
 
 1. Draw a house then add a tree and draw a sun
@@ -7,7 +24,7 @@ Double-click **Start AakashDive.cmd** to open a dedicated Chrome or Edge window.
 3. Set shipping city to Pune then set its PIN to 411001
 4. Do the same for billing then add task Verify the parcel then note Call tomorrow
 
-The teal pointer follows the browser mouse. Drawing uses mouse-down, sampled movement and release. Address, task and note changes click the owned field before the operator updates it and checks the result. AakashDive does not control the Windows system pointer, your browser profile, other websites or native apps. [Mouse demo](docs/results/operator/mouse-demo.gif) · [Training and evaluation](docs/results/operator/README.md)
+The teal pointer follows the browser mouse. Drawing uses mouse-down, sampled movement and release. Address, task and note changes click the owned field before the operator updates it and checks the result. This launcher stays inside its own browser workspace. [Mouse demo](docs/results/operator/mouse-demo.gif) · [Training and evaluation](docs/results/operator/README.md)
 
 **Watch progress.** Toggle **Task sheet** to show or hide a compact summary by workspace. Try “Set city to Pune” to see the [clarification bubble](docs/results/operator/clarification.png). Pick an address and check the new preview. If a target moves, AakashDive checks for a completed edit before retrying up to twice. An unexpected draft change stops the session.
 

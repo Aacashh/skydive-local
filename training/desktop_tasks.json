@@ -1,0 +1,513 @@
+[
+  {
+    "app": "WhatsApp",
+    "level": "easy",
+    "goal": "Open the chat with {person}.",
+    "steps": [
+      [
+        "WhatsApp chats list is visible.",
+        "Select {person} in the chat list.",
+        "Select {other} in the chat list.",
+        "Open Settings.",
+        "Start a status update."
+      ]
+    ]
+  },
+  {
+    "app": "WhatsApp",
+    "level": "easy",
+    "goal": "Find {person} using search.",
+    "steps": [
+      [
+        "The chats list and search box are visible.",
+        "Enter {person} in the search box.",
+        "Enter {other} in the search box.",
+        "Open the status tab.",
+        "Select a random chat."
+      ]
+    ]
+  },
+  {
+    "app": "WhatsApp",
+    "level": "easy",
+    "goal": "Draft a message saying {text} to {person}. Leave it unsent.",
+    "steps": [
+      [
+        "The chat with {person} is open and its message box is empty.",
+        "Type {text} in the message box.",
+        "Send {text} in the chat.",
+        "Type {text} in the search box.",
+        "Open the contact profile."
+      ]
+    ]
+  },
+  {
+    "app": "WhatsApp",
+    "level": "medium",
+    "goal": "Find {topic} in the chat with {person}.",
+    "steps": [
+      [
+        "The chat with {person} is open.",
+        "Open search within the chat.",
+        "Open global chat search.",
+        "Open the attachment menu.",
+        "Start a voice call."
+      ],
+      [
+        "The search field within the chat is open.",
+        "Enter {topic} in the chat search field.",
+        "Enter {topic} in the message box.",
+        "Close search.",
+        "Search for {other}."
+      ]
+    ]
+  },
+  {
+    "app": "WhatsApp",
+    "level": "medium",
+    "goal": "View the status posted by {person}.",
+    "steps": [
+      [
+        "The Updates tab shows a recent status from {person}.",
+        "Select the status from {person}.",
+        "Select the status from {other}.",
+        "Create a new status.",
+        "Open {person} in Chats."
+      ]
+    ]
+  },
+  {
+    "app": "WhatsApp",
+    "level": "hard",
+    "goal": "Prepare a text status saying {text} without posting it.",
+    "steps": [
+      [
+        "The Updates tab is open.",
+        "Open the text status composer.",
+        "Open {person} chat.",
+        "Open a viewed status.",
+        "Open the camera."
+      ],
+      [
+        "The text status composer is empty.",
+        "Type {text} in the status composer.",
+        "Post an empty status.",
+        "Type {text} in chat search.",
+        "Close the composer."
+      ]
+    ]
+  },
+  {
+    "app": "WhatsApp",
+    "level": "hard",
+    "goal": "Send {text} to {person}.",
+    "steps": [
+      [
+        "The chat with {person} is open and the message box is empty.",
+        "Type {text} in the message box.",
+        "Type {text} in search.",
+        "Open {other} chat.",
+        "Open the contact profile."
+      ],
+      [
+        "The message box contains {text} in the chat with {person}.",
+        "Select Send.",
+        "Delete the draft.",
+        "Close the chat.",
+        "Open the emoji picker."
+      ]
+    ]
+  },
+  {
+    "app": "File Explorer",
+    "level": "easy",
+    "goal": "Open the folder {file}.",
+    "steps": [
+      [
+        "File Explorer shows a folder named {file}.",
+        "Open {file}.",
+        "Rename {file}.",
+        "Delete {file}.",
+        "Open another folder."
+      ]
+    ]
+  },
+  {
+    "app": "File Explorer",
+    "level": "easy",
+    "goal": "Select the file {file}.",
+    "steps": [
+      [
+        "File Explorer shows the file {file} among other files.",
+        "Single-click {file}.",
+        "Open a different file.",
+        "Select all files.",
+        "Open the navigation pane menu."
+      ]
+    ]
+  },
+  {
+    "app": "File Explorer",
+    "level": "easy",
+    "goal": "Search the current folder for {file}.",
+    "steps": [
+      [
+        "File Explorer is open to the folder to search.",
+        "Enter {file} in the search box.",
+        "Enter {file} in the address bar.",
+        "Open the View menu.",
+        "Select a different folder."
+      ]
+    ]
+  },
+  {
+    "app": "File Explorer",
+    "level": "medium",
+    "goal": "Rename the selected file to {file}.",
+    "steps": [
+      [
+        "A file is selected in File Explorer.",
+        "Choose Rename.",
+        "Choose Delete.",
+        "Choose Copy.",
+        "Choose Properties."
+      ],
+      [
+        "The selected file name is editable.",
+        "Replace the name with {file} and confirm.",
+        "Press Escape.",
+        "Enter {other} and confirm.",
+        "Click an unrelated file."
+      ]
+    ]
+  },
+  {
+    "app": "File Explorer",
+    "level": "medium",
+    "goal": "Copy {file} into the open destination folder.",
+    "steps": [
+      [
+        "The file {file} is selected in the source folder.",
+        "Copy the selected file.",
+        "Cut the selected file.",
+        "Delete the selected file.",
+        "Rename the selected file."
+      ],
+      [
+        "The destination folder is open and {file} is copied.",
+        "Paste into the destination folder.",
+        "Copy another file.",
+        "Undo the copy.",
+        "Search for {file}."
+      ]
+    ]
+  },
+  {
+    "app": "File Explorer",
+    "level": "hard",
+    "goal": "Find {file} and view its properties.",
+    "steps": [
+      [
+        "File Explorer is open to the folder to search.",
+        "Search for {file}.",
+        "Search for {other}.",
+        "Open the View menu.",
+        "Type in the address bar."
+      ],
+      [
+        "Search results include {file}.",
+        "Open the properties of {file}.",
+        "Delete {file}.",
+        "Rename {file}.",
+        "Open properties of another result."
+      ]
+    ]
+  },
+  {
+    "app": "File Explorer",
+    "level": "hard",
+    "goal": "Change the view so {file} appears with file details.",
+    "steps": [
+      [
+        "A folder containing {file} is open in icon view.",
+        "Open the View menu.",
+        "Open the Share menu.",
+        "Open the address bar.",
+        "Open {file}."
+      ],
+      [
+        "The View menu is open.",
+        "Choose Details.",
+        "Choose Large icons.",
+        "Choose Tiles.",
+        "Choose Content."
+      ]
+    ]
+  },
+  {
+    "app": "Google Sheets",
+    "level": "easy",
+    "goal": "Select cell {cell}.",
+    "steps": [
+      [
+        "A spreadsheet is open with cell {cell} visible.",
+        "Click cell {cell}.",
+        "Click a nearby cell.",
+        "Click the sheet tab.",
+        "Click the toolbar."
+      ]
+    ]
+  },
+  {
+    "app": "Google Sheets",
+    "level": "easy",
+    "goal": "Enter {number} in cell {cell}.",
+    "steps": [
+      [
+        "Cell {cell} is selected and empty.",
+        "Type {number} and press Enter.",
+        "Type {text} and press Enter.",
+        "Select another cell.",
+        "Delete the sheet."
+      ]
+    ]
+  },
+  {
+    "app": "Google Sheets",
+    "level": "easy",
+    "goal": "Move one cell right from {cell}.",
+    "steps": [
+      [
+        "Cell {cell} is selected.",
+        "Press the Right Arrow key.",
+        "Press the Down Arrow key.",
+        "Press the Left Arrow key.",
+        "Press Enter."
+      ]
+    ]
+  },
+  {
+    "app": "Google Sheets",
+    "level": "medium",
+    "goal": "Select the range from {cell} through the cell directly below it.",
+    "steps": [
+      [
+        "Cell {cell} is selected.",
+        "Hold Shift and press Down Arrow.",
+        "Press Down Arrow.",
+        "Hold Shift and press Right Arrow.",
+        "Press Enter."
+      ]
+    ]
+  },
+  {
+    "app": "Google Sheets",
+    "level": "medium",
+    "goal": "Clear the contents of cell {cell}.",
+    "steps": [
+      [
+        "Cell {cell} is selected and contains a value.",
+        "Press Delete.",
+        "Press Enter.",
+        "Press Right Arrow.",
+        "Type {number}."
+      ]
+    ]
+  },
+  {
+    "app": "Google Sheets",
+    "level": "hard",
+    "goal": "Copy {cell} into the cell immediately to its right.",
+    "steps": [
+      [
+        "Cell {cell} is selected and contains a value.",
+        "Copy the selected cell.",
+        "Cut the selected cell.",
+        "Clear the selected cell.",
+        "Open the Format menu."
+      ],
+      [
+        "Cell {cell} remains selected and its value is copied.",
+        "Move one cell right.",
+        "Move one cell down.",
+        "Move one cell left.",
+        "Select the sheet tab."
+      ],
+      [
+        "The cell immediately right of {cell} is selected.",
+        "Paste the copied value.",
+        "Copy the empty cell.",
+        "Clear the cell.",
+        "Move down one cell."
+      ]
+    ]
+  },
+  {
+    "app": "Google Sheets",
+    "level": "hard",
+    "goal": "Select {cell} and the two cells immediately to its right.",
+    "steps": [
+      [
+        "Cell {cell} is selected.",
+        "Hold Shift and press Right Arrow twice.",
+        "Press Right Arrow twice.",
+        "Hold Shift and press Down Arrow twice.",
+        "Select the whole row."
+      ]
+    ]
+  },
+  {
+    "app": "Snipping Tool",
+    "level": "easy",
+    "goal": "Capture the window showing {file}.",
+    "steps": [
+      [
+        "Snipping Tool is open and the {file} window is visible.",
+        "Choose window mode and start a snip.",
+        "Choose full-screen mode and start a snip.",
+        "Close Snipping Tool.",
+        "Open the delay menu."
+      ],
+      [
+        "Window snip mode is active and the {file} window is highlighted.",
+        "Click the highlighted window.",
+        "Press Escape.",
+        "Click a different window.",
+        "Drag a rectangle on the desktop."
+      ]
+    ]
+  },
+  {
+    "app": "Snipping Tool",
+    "level": "easy",
+    "goal": "Capture a rectangular area around {text}.",
+    "steps": [
+      [
+        "Snipping Tool is open with {text} visible on screen.",
+        "Choose rectangular mode and start a snip.",
+        "Choose window mode and start a snip.",
+        "Open Settings.",
+        "Close the target window."
+      ],
+      [
+        "Rectangular snip mode is active and {text} is visible.",
+        "Drag a rectangle around {text}.",
+        "Click a window title bar.",
+        "Press Escape.",
+        "Drag around an unrelated area."
+      ]
+    ]
+  },
+  {
+    "app": "Snipping Tool",
+    "level": "easy",
+    "goal": "Save the current snip as {file}.",
+    "steps": [
+      [
+        "A snip is open in the Snipping Tool editor.",
+        "Choose Save.",
+        "Choose New.",
+        "Choose Copy.",
+        "Choose Delete."
+      ],
+      [
+        "The Save As dialog is open.",
+        "Enter {file} as the name and save.",
+        "Cancel the dialog.",
+        "Enter {other} as the name and save.",
+        "Close the dialog."
+      ]
+    ]
+  },
+  {
+    "app": "Snipping Tool",
+    "level": "medium",
+    "goal": "Copy the current snip showing {text}.",
+    "steps": [
+      [
+        "A snip containing {text} is open in the editor.",
+        "Choose Copy.",
+        "Choose New.",
+        "Choose Delete.",
+        "Open the delay menu."
+      ]
+    ]
+  },
+  {
+    "app": "Snipping Tool",
+    "level": "medium",
+    "goal": "Start a delayed capture of {file}.",
+    "steps": [
+      [
+        "Snipping Tool is open and {file} is ready to display.",
+        "Choose a capture delay.",
+        "Choose Save.",
+        "Choose Copy.",
+        "Close Snipping Tool."
+      ],
+      [
+        "A capture delay is selected.",
+        "Start a new snip.",
+        "Clear the delay.",
+        "Open the editor settings.",
+        "Close the app."
+      ]
+    ]
+  },
+  {
+    "app": "Snipping Tool",
+    "level": "hard",
+    "goal": "Capture only the visible {file} window.",
+    "steps": [
+      [
+        "Snipping Tool is open with several windows visible, including {file}.",
+        "Select window snip mode and start a snip.",
+        "Select full-screen snip mode.",
+        "Select freeform snip mode.",
+        "Open a saved snip."
+      ],
+      [
+        "Window snip mode is active with several windows visible.",
+        "Click the {file} window.",
+        "Click another window.",
+        "Press Escape.",
+        "Drag across the desktop."
+      ]
+    ]
+  },
+  {
+    "app": "Snipping Tool",
+    "level": "hard",
+    "goal": "Capture {text} and save the snip as {file}.",
+    "steps": [
+      [
+        "Snipping Tool is open and {text} is visible.",
+        "Start a rectangular snip.",
+        "Open a saved image.",
+        "Select window mode.",
+        "Close Snipping Tool."
+      ],
+      [
+        "Rectangular snip mode is active and {text} is visible.",
+        "Drag around {text}.",
+        "Press Escape.",
+        "Click a window title.",
+        "Drag around a different area."
+      ],
+      [
+        "The captured snip is open in the editor.",
+        "Choose Save.",
+        "Choose New.",
+        "Choose Copy.",
+        "Choose Delete."
+      ],
+      [
+        "The Save As dialog is open.",
+        "Enter {file} and save.",
+        "Cancel the dialog.",
+        "Enter {other} and save.",
+        "Close the dialog."
+      ]
+    ]
+  }
+]

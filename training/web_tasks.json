@@ -1,0 +1,548 @@
+[
+  {
+    "app": "Browser",
+    "level": "easy",
+    "goal": "Find {topic} on the current page.",
+    "steps": [
+      [
+        "An article is open and the address bar is unfocused.",
+        "Press Ctrl+F and type {topic}.",
+        "Press Ctrl+L and type {topic}.",
+        "Open the browser History panel.",
+        "Open the page source."
+      ]
+    ]
+  },
+  {
+    "app": "Browser",
+    "level": "medium",
+    "goal": "Bookmark the open page inside {topic}.",
+    "steps": [
+      [
+        "The current page is loaded and the bookmark star is hollow.",
+        "Click the bookmark star.",
+        "Open the browser History menu.",
+        "Click the tab pin option.",
+        "Open the address bar suggestions."
+      ],
+      [
+        "The bookmark dialog shows a Folder dropdown and Done.",
+        "Select {topic} in Folder and click Done.",
+        "Rename the bookmark to {topic} and click Done.",
+        "Save in the default folder and click Done.",
+        "Close the dialog with Remove."
+      ]
+    ]
+  },
+  {
+    "app": "Browser",
+    "level": "hard",
+    "goal": "Remove only the local browser history entry for {topic} at {number}.",
+    "steps": [
+      [
+        "The browser History page lists recent visits above a search field.",
+        "Search History for {topic}.",
+        "Use the address bar to search for {topic}.",
+        "Open the clear browsing data dialog.",
+        "Open the bookmark manager."
+      ],
+      [
+        "History shows visits to {topic} at {number} and another time.",
+        "Open the three-dot menu on the {number} row.",
+        "Open the three-dot menu on the other row.",
+        "Check the boxes on both matching history rows.",
+        "Open the {number} history result."
+      ],
+      [
+        "The visit menu offers More from this site and Remove from history.",
+        "Select Remove from history.",
+        "Select More from this site.",
+        "Close the menu and clear all browsing data.",
+        "Close the menu and revisit the address."
+      ]
+    ]
+  },
+  {
+    "app": "X/Twitter",
+    "level": "easy",
+    "goal": "Open the profile for {person} from their post.",
+    "steps": [
+      [
+        "A post shows the author {person}, a timestamp, and engagement icons.",
+        "Click the author name {person}.",
+        "Click the timestamp on the post.",
+        "Click the reply icon below the post.",
+        "Open the post overflow menu."
+      ]
+    ]
+  },
+  {
+    "app": "X/Twitter",
+    "level": "medium",
+    "goal": "Show the latest search results for {topic}.",
+    "steps": [
+      [
+        "The Home feed is visible with a Search field.",
+        "Search for {topic}.",
+        "Type {topic} into the post composer.",
+        "Open the Explore page and select Trending.",
+        "Search the current page for {topic}."
+      ],
+      [
+        "Results for {topic} show Top selected beside Latest, People, and Media.",
+        "Click Latest.",
+        "Click Top.",
+        "Click People.",
+        "Click Media."
+      ]
+    ]
+  },
+  {
+    "app": "X/Twitter",
+    "level": "hard",
+    "goal": "Open the post {person} quoted in their post about {topic}.",
+    "steps": [
+      [
+        "Search results contain several posts mentioning {topic}.",
+        "Open the matching post authored by {person}.",
+        "Open the top post quoting {person}.",
+        "Open the People tab for {topic}.",
+        "Click the reply icon on the matching post."
+      ],
+      [
+        "The detail view shows {person} above a boxed post with its own author and text.",
+        "Click the body of the boxed post.",
+        "Click the author name inside the box.",
+        "Click the timestamp of the outer post.",
+        "Click the repost icon below the outer post."
+      ]
+    ]
+  },
+  {
+    "app": "Instagram",
+    "level": "easy",
+    "goal": "Open the tagged posts grid for {person}.",
+    "steps": [
+      [
+        "The profile for {person} shows Posts, Reels, and Tagged icons.",
+        "Click the Tagged icon.",
+        "Click the Posts icon.",
+        "Click the Reels icon.",
+        "Click the followers count."
+      ]
+    ]
+  },
+  {
+    "app": "Instagram",
+    "level": "medium",
+    "goal": "Open the first result for {person} in Instagram search.",
+    "steps": [
+      [
+        "The Instagram feed sidebar includes Search and Explore.",
+        "Click Search and enter {person}.",
+        "Click Explore and open the first suggested photo.",
+        "Open Messages and search for {person}.",
+        "Open the current profile menu."
+      ],
+      [
+        "The search panel for {person} shows account rows with avatars and handles.",
+        "Click the first account row.",
+        "Select the most recent search above the query.",
+        "Open the second account row.",
+        "Clear the search field."
+      ]
+    ]
+  },
+  {
+    "app": "Instagram",
+    "level": "hard",
+    "goal": "Prepare a DM saying {text} to the existing chat with {person}. Leave it unsent.",
+    "steps": [
+      [
+        "The feed is open with Messages and Search in the sidebar.",
+        "Open Messages.",
+        "Open Search.",
+        "Open Create.",
+        "Open Notifications."
+      ],
+      [
+        "The Messages sidebar lists conversations with {person} and {other}.",
+        "Open the conversation with {person}.",
+        "Open the conversation with {other}.",
+        "Open message requests.",
+        "Open the new message dialog."
+      ],
+      [
+        "The chat header shows {person} and the message field is empty.",
+        "Type {text} into the message field and stop.",
+        "Type {text} and click Send.",
+        "Paste {text} into the conversation search.",
+        "Open the attachment picker."
+      ]
+    ]
+  },
+  {
+    "app": "Reddit",
+    "level": "easy",
+    "goal": "Show new posts in r/{topic}.",
+    "steps": [
+      [
+        "r/{topic} is open with Hot shown in the sort dropdown.",
+        "Open the sort dropdown and select New.",
+        "Open the sort dropdown and select Top.",
+        "Open the feed layout dropdown.",
+        "Open the community information panel."
+      ]
+    ]
+  },
+  {
+    "app": "Reddit",
+    "level": "medium",
+    "goal": "Show comments matching {topic} in Reddit search results.",
+    "steps": [
+      [
+        "The Home feed has a global search box.",
+        "Enter {topic} in global search and submit.",
+        "Enter {topic} in the Create Post title field.",
+        "Use browser Find for {topic}.",
+        "Open the Communities feed."
+      ],
+      [
+        "Results for {topic} show Posts, Communities, Comments, and People tabs.",
+        "Select Comments.",
+        "Select Communities.",
+        "Select Posts.",
+        "Select People."
+      ]
+    ]
+  },
+  {
+    "app": "Reddit",
+    "level": "hard",
+    "goal": "Open the standalone comment thread for {person} on {topic}.",
+    "steps": [
+      [
+        "The {topic} post is open and its comments include {person} and {other}.",
+        "Open the overflow menu on the comment by {person}.",
+        "Open the overflow menu on the comment by {other}.",
+        "Open the overflow menu beside the post title.",
+        "Click Reply below the comment by {person}."
+      ],
+      [
+        "The comment menu shows options including Share and Report.",
+        "Select Share on the comment.",
+        "Select Report on the comment.",
+        "Close the menu and open the author profile.",
+        "Close the menu and select Share under the post."
+      ],
+      [
+        "The comment share menu has Copy link.",
+        "Copy the comment link and open it in a new tab.",
+        "Copy the URL from the current address bar and open it.",
+        "Copy the comment text and run a web search.",
+        "Close the share menu and collapse the comment."
+      ]
+    ]
+  },
+  {
+    "app": "LinkedIn",
+    "level": "easy",
+    "goal": "Open the company page for {topic} from a feed post.",
+    "steps": [
+      [
+        "A feed post by {person} links to the company {topic}.",
+        "Click the linked company name {topic}.",
+        "Click the profile name {person}.",
+        "Click the time shown on the post.",
+        "Click the post overflow menu."
+      ]
+    ]
+  },
+  {
+    "app": "LinkedIn",
+    "level": "medium",
+    "goal": "Show people matching {person} in LinkedIn search.",
+    "steps": [
+      [
+        "LinkedIn Home shows a Search field in the top navigation.",
+        "Search for {person} in the top navigation.",
+        "Search the active page for {person}.",
+        "Open Messaging and use conversation search.",
+        "Open My Network and select Invitations."
+      ],
+      [
+        "Results for {person} are grouped under People, Jobs, Posts, and Companies.",
+        "Select the People filter.",
+        "Select the Companies filter.",
+        "Select the Posts filter.",
+        "Select the Jobs filter."
+      ]
+    ]
+  },
+  {
+    "app": "LinkedIn",
+    "level": "hard",
+    "goal": "Write {text} as an unsent reply in the conversation with {person}.",
+    "steps": [
+      [
+        "LinkedIn Home is open with Messaging in the navigation.",
+        "Click Messaging in the navigation.",
+        "Click Notifications in the navigation.",
+        "Click My Network in the navigation.",
+        "Click Start a post in the feed."
+      ],
+      [
+        "Messaging shows existing conversations with {person} and {other}.",
+        "Open the conversation with {person}.",
+        "Open the conversation with {other}.",
+        "Open the new message composer.",
+        "Open the message requests menu."
+      ],
+      [
+        "The thread header shows {person} and the reply area is blank.",
+        "Enter {text} in the reply area and stop.",
+        "Enter {text} in the reply area and click Send.",
+        "Search the message list for {text}.",
+        "Enter {text} into the new message recipient field."
+      ]
+    ]
+  },
+  {
+    "app": "Netflix",
+    "level": "easy",
+    "goal": "Pause {topic} at its current position.",
+    "steps": [
+      [
+        "{topic} is playing. Player controls show Pause, volume, and a progress bar.",
+        "Click Pause.",
+        "Click Mute.",
+        "Drag the progress bar backward.",
+        "Click the back arrow."
+      ]
+    ]
+  },
+  {
+    "app": "Netflix",
+    "level": "medium",
+    "goal": "Open the details for {topic} from Netflix Home.",
+    "steps": [
+      [
+        "Netflix Home has a Search icon and several title rows.",
+        "Click Search and enter {topic}.",
+        "Open the profile menu and choose Account.",
+        "Choose My List from the navigation.",
+        "Use browser Find for {topic}."
+      ],
+      [
+        "The search result tile for {topic} shows Play and More Info on hover.",
+        "Click More Info on the matching tile.",
+        "Click Play on the matching tile.",
+        "Click My List on the matching tile.",
+        "Click More Info on the neighboring tile."
+      ]
+    ]
+  },
+  {
+    "app": "Netflix",
+    "level": "hard",
+    "goal": "Set the audio for {topic} to {text} and leave subtitles unchanged.",
+    "steps": [
+      [
+        "{topic} is playing, with an Audio & Subtitles icon in the player controls.",
+        "Open Audio & Subtitles.",
+        "Open Episodes.",
+        "Open Playback Speed.",
+        "Open the browser audio menu."
+      ],
+      [
+        "The overlay lists {text} under both Audio and Subtitles.",
+        "Choose {text} under Audio.",
+        "Choose {text} under Subtitles.",
+        "Choose {text} on both sides.",
+        "Close the overlay without selecting an option."
+      ]
+    ]
+  },
+  {
+    "app": "GitHub",
+    "level": "easy",
+    "goal": "Open the source file {file} from the repository root.",
+    "steps": [
+      [
+        "The Code tab lists folders and files, including {file}.",
+        "Click {file} in the file list.",
+        "Click the Code dropdown.",
+        "Click the Go to file button without entering a query.",
+        "Click the repository Wiki tab."
+      ]
+    ]
+  },
+  {
+    "app": "GitHub",
+    "level": "medium",
+    "goal": "Show closed issues matching {topic} in this repository.",
+    "steps": [
+      [
+        "The repository Code tab shows Issues and Pull requests.",
+        "Open the Issues tab.",
+        "Open the Pull requests tab.",
+        "Open the repository-wide search box.",
+        "Open Discussions."
+      ],
+      [
+        "The Issues tab filter contains is:issue is:open.",
+        "Replace the filter with is:issue is:closed {topic} and submit.",
+        "Add {topic} to the existing open filter and submit.",
+        "Set is:pr is:closed {topic} and submit.",
+        "Clear the filter and submit."
+      ]
+    ]
+  },
+  {
+    "app": "GitHub",
+    "level": "hard",
+    "goal": "View the raw contents of {file} on the branch {topic}.",
+    "steps": [
+      [
+        "The Code tab is on main and lists {file}.",
+        "Open the branch selector and choose {topic}.",
+        "Open {file} on main.",
+        "Open the Tags tab and look for {topic}.",
+        "Open the Code dropdown and copy the clone URL."
+      ],
+      [
+        "The branch selector now reads {topic}, and the tree lists {file}.",
+        "Click {file} in the branch file list.",
+        "Open the commit history for the branch.",
+        "Switch to main and open {file}.",
+        "Open the branch comparison screen."
+      ],
+      [
+        "The {file} viewer on {topic} shows Raw, Blame, and download controls.",
+        "Click Raw.",
+        "Click Blame.",
+        "Click Download raw file.",
+        "Click the edit pencil."
+      ]
+    ]
+  },
+  {
+    "app": "YouTube",
+    "level": "easy",
+    "goal": "Pause the video {topic} at its current position.",
+    "steps": [
+      [
+        "{topic} is playing and the left player control shows the Pause icon.",
+        "Click the Pause button.",
+        "Click the volume icon.",
+        "Click the Next button.",
+        "Click the replay position on the progress bar."
+      ]
+    ]
+  },
+  {
+    "app": "YouTube",
+    "level": "medium",
+    "goal": "Show playlist search results for {topic}.",
+    "steps": [
+      [
+        "YouTube Home displays a Search box.",
+        "Submit {topic} in the YouTube Search box.",
+        "Submit {topic} in the browser Find box.",
+        "Open Subscriptions.",
+        "Open the YouTube History page."
+      ],
+      [
+        "The results page for {topic} has a Filters button above video cards.",
+        "Open Filters and select Playlist under Type.",
+        "Open Filters and select Channel under Type.",
+        "Open Filters and sort by Upload date.",
+        "Open Filters and select Video under Type."
+      ]
+    ]
+  },
+  {
+    "app": "YouTube",
+    "level": "hard",
+    "goal": "Copy the link to {topic} starting at {number}.",
+    "steps": [
+      [
+        "The watch page for {topic} is paused at {number}. Share appears below the video.",
+        "Click Share under the video.",
+        "Copy the watch page URL from the address bar.",
+        "Click Clip under the video.",
+        "Click Save under the video."
+      ],
+      [
+        "The share dialog shows a Copy button and an unchecked Start at {number} box.",
+        "Check Start at {number} and click Copy.",
+        "Click Copy without checking Start at {number}.",
+        "Select a social app from the dialog.",
+        "Close the dialog and copy the address bar URL."
+      ]
+    ]
+  },
+  {
+    "app": "Gmail",
+    "level": "easy",
+    "goal": "Draft a reply saying {text} to {person}. Leave it unsent.",
+    "steps": [
+      [
+        "An email from {person} is open with an empty inline reply.",
+        "Type {text} in the reply field and stop.",
+        "Type {text} in the reply field and click Send.",
+        "Click Forward and enter {text}.",
+        "Type {text} into Gmail search."
+      ]
+    ]
+  },
+  {
+    "app": "Gmail",
+    "level": "medium",
+    "goal": "Open the existing draft about {topic} addressed to {person}.",
+    "steps": [
+      [
+        "The Gmail Inbox is open and the sidebar shows Drafts.",
+        "Click Drafts in the sidebar.",
+        "Click Sent in the sidebar.",
+        "Click Compose.",
+        "Click Starred in the sidebar."
+      ],
+      [
+        "Two drafts have subject {topic}, addressed to {person} and {other}.",
+        "Open the draft addressed to {person}.",
+        "Open the draft addressed to {other}.",
+        "Start a new message with subject {topic}.",
+        "Select both matching drafts."
+      ]
+    ]
+  },
+  {
+    "app": "Gmail",
+    "level": "hard",
+    "goal": "Draft a reply saying {text} only to {person} on the {topic} thread. Leave it unsent.",
+    "steps": [
+      [
+        "Gmail search results show the {topic} thread from {person} and an older subject match.",
+        "Open the {topic} thread from {person}.",
+        "Open the older subject match.",
+        "Click Compose to start a new email.",
+        "Filter the results to archived mail."
+      ],
+      [
+        "The thread shows a message from {person} to you and {other}. Reply all is prominent.",
+        "Open the message menu and choose Reply.",
+        "Click Reply all at the bottom of the message.",
+        "Open the message menu and choose Forward.",
+        "Reply to the earlier sender in the thread."
+      ],
+      [
+        "The inline editor shows only {person} in the recipient line.",
+        "Enter {text} in the reply body and stop.",
+        "Enter {text} and click Send.",
+        "Add {other} and enter {text} in the reply.",
+        "Enter {text} in the recipient field."
+      ]
+    ]
+  }
+]

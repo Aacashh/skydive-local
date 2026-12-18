@@ -1,0 +1,87 @@
+{
+  "files": {
+    "controls.json": "6ee48bbbc9bdd5edf73f7ab2139072342aa806a9f1a16125b3b9bcd07da26a2c",
+    "dev.json": "48e0f425e36766f4a7d9dcf26c13f27348e2e289c6a71c1a14e226edfbe37a44",
+    "fluent-license.txt": "69bc45dc42b9acb96a69823adbc6ae538374e3c0bde169b855b32c48eaaef52f",
+    "sources.json": "2af009037e1206670b04889cebd5253ce33b4acd12db4d97db312d47b046bb79",
+    "test.json": "45f68e76b9a479e7c3058de8b379402fa8b15468577d48bba731c98a9da51caf",
+    "tiles.png": "9eba16e9c53788e54f8a000ea03abb33db1c184dfb45f5ddf9917b7d9ee0e351",
+    "train.json": "401fe5fd0c97377e28d88ba6f36223b9c197b5818797074981d8eec5572e1027"
+  },
+  "fluent": "https://registry.npmjs.org/@fluentui/svg-icons/-/svg-icons-1.1.348.tgz",
+  "ground_revision": "5d6845b0116029d46ec762e734701c5b8ce207c3",
+  "ground_screens": 240,
+  "seed": 1702,
+  "splits": {
+    "dev": {
+      "apps": [
+        "Krita",
+        "Arduino IDE"
+      ],
+      "kinds": {
+        "duplicate": 272,
+        "late": 267,
+        "missing": 245,
+        "present": 1264
+      },
+      "labels": 428,
+      "pairs": 2048,
+      "same_group": 1533,
+      "tiles": {
+        "fluent": 441,
+        "ground": 408
+      },
+      "views": 4096
+    },
+    "test": {
+      "apps": [
+        "FreeCAD",
+        "Gedit",
+        "Darktable"
+      ],
+      "kinds": {
+        "duplicate": 496,
+        "late": 520,
+        "missing": 498,
+        "present": 2582
+      },
+      "labels": 584,
+      "pairs": 4096,
+      "same_group": 3080,
+      "tiles": {
+        "fluent": 515,
+        "ground": 560
+      },
+      "views": 8192
+    },
+    "train": {
+      "apps": [
+        "GIMP",
+        "Audacity",
+        "LibreOffice Calc",
+        "LibreOffice Writer",
+        "Inkscape",
+        "7-Zip",
+        "Blender",
+        "Geany",
+        "Gnumeric",
+        "KDevelop"
+      ],
+      "kinds": {
+        "duplicate": 8198,
+        "late": 8334,
+        "missing": 8311,
+        "present": 40693
+      },
+      "labels": 3430,
+      "pairs": 65536,
+      "same_group": 48996,
+      "tiles": {
+        "fluent": 4949,
+        "ground": 2195
+      },
+      "views": 131072
+    }
+  },
+  "version": 2
+}

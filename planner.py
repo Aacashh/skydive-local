@@ -176,15 +176,18 @@ def compile_plan(actions, state, last=None):
     return steps
 
 
-def cloud(text, key, last, state, history, publish=None, cancelled=lambda: False):
+def cloud(text, key, last, state, history, publish=None, cancelled=lambda: False, model=MODEL):
     if not key or not key.isascii() or not key.isprintable() or " " in key:
         raise ValueError("Configure a Mistral API key before using cloud planning.")
     context = dict(last=last, recent=history[-6:], canvas=state["canvas"], request=text)
     system, schema = planning_format(text)
-    body = dict(model=MODEL, temperature=0, max_tokens=2400, stream=publish is not None,
+    body = dict(model=model, temperature=0, max_tokens=2400, stream=publish is not None,
                 messages=[dict(role="system", content=system+" Put question first. Be concise."),
                           dict(role="user", content=json.dumps(context))],
                 response_format=dict(type="json_schema", json_schema=dict(name="plan", strict=True, schema=schema)))
+    if model == "mistral-5-flash":
+        del body["temperature"]
+        body["reasoning_effort"] = "low"
     conn = HTTPSConnection("api.mistral.ai", timeout=25)
     try:
         if cancelled():
@@ -202,7 +205,10 @@ def cloud(text, key, last, state, history, publish=None, cancelled=lambda: False
             choice = data["choices"][0]
             if choice["finish_reason"] != "stop":
                 raise ValueError
-            plan = json.loads(choice["message"]["content"])
+            content = choice["message"]["content"]
+            if isinstance(content,list):
+                content = "".join(item["text"] for item in content if item["type"]=="text")
+            plan = json.loads(content)
         if (not isinstance(plan, dict) or set(plan) != {"actions", "question"}
                 or type(plan["question"]) is not str or not isinstance(plan["actions"], list)
                 or any(not isinstance(a, dict) for a in plan["actions"])):
@@ -219,7 +225,7 @@ def cloud(text, key, last, state, history, publish=None, cancelled=lambda: False
     return actions
 
 
-def plan(text, state, last=None, history=(), route="local", key="", progress=None, cancelled=lambda: False):
+def plan(text, state, last=None, history=(), route="local", key="", progress=None, cancelled=lambda: False, model=MODEL):
     if not text.strip() or len(text) > 1800 or route not in ("local", "auto", "cloud"):
         raise ValueError("Enter a request of up to 1,800 characters.")
     # A cloud fallback must not turn a negation or a choice into permission.
@@ -257,5 +263,5 @@ def plan(text, state, last=None, history=(), route="local", key="", progress=Non
             return
         if not cancelled():
             progress(prefix)
-    actions = cloud(text, key, last, state, history, partial if progress else None, cancelled)
-    return MODEL, compile_plan(actions, state, last)
+    actions = cloud(text, key, last, state, history, partial if progress else None, cancelled, model)
+    return model, compile_plan(actions, state, last)

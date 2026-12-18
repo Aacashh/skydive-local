@@ -1,4 +1,12 @@
-# Training a form target selector
+# AakashDive training
+
+The [local instruction-following experiment](ACTIONS.md) covers the new app scenarios, the scope of one decision, the planner exchange, and the matched supervised and reward runs. This is separate from resuming the original GUI-Owl checkpoint.
+
+The [Windows visual control recipe](../docs/results/windows/dataset-v2.md) covers the prepared dataset, manual H100/A100 launcher, matched training branches and evaluation protocol.
+
+[Launch 2](../docs/results/windows/workflows-v3.md) uses a resettable workflow simulator, a full-trajectory reward and a separate Windows guest evaluator. This launcher runs only on explicit confirmation.
+
+## Training a form target selector
 
 See [AakashDive DOM operator experiments](../docs/results/operator/README.md) for the latest stateful browser work, Colab runs and model selection.
 

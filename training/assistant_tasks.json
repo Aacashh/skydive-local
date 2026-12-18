@@ -1,0 +1,223 @@
+[
+  {
+    "app": "Gemini",
+    "level": "easy",
+    "goal": "Open the recent chat titled {topic}.",
+    "steps": [
+      ["A different chat is open. Recent lists {topic} and {other}.", "Select {topic} under Recent.", "Select {other} under Recent.", "Open New chat.", "Open the chat search box."]
+    ]
+  },
+  {
+    "app": "Gemini",
+    "level": "easy",
+    "goal": "Leave an unsent request for {number} names for a fictional observatory.",
+    "steps": [
+      ["An empty Gemini composer is focused.", "Type 'Suggest {number} names for a fictional observatory' and leave the draft.", "Type 'Suggest {number} names for a fictional observatory' and submit.", "Type 'Describe {number} fictional observatories' and leave the draft.", "Type 'Suggest names for a fictional observatory' and leave the draft."]
+    ]
+  },
+  {
+    "app": "Gemini",
+    "level": "medium",
+    "goal": "Find and open the older chat titled {topic}.",
+    "steps": [
+      ["The visible Recent list shows {other}. Search is above the list.", "Open Search in the sidebar.", "Open {other} from Recent.", "Open New chat beside Search.", "Open the menu for {other}."],
+      ["The chat search box is open and empty.", "Enter {topic} and press Enter to search.", "Enter {other} and press Enter to search.", "Enter {topic} in the chat composer.", "Scroll through Recent with the search box empty."],
+      ["Search results include {topic} and a related chat called {other}.", "Select the result titled {topic}.", "Select the result titled {other}.", "Clear the search and return to the previous chat.", "Copy {topic} from the result title."]
+    ]
+  },
+  {
+    "app": "Gemini",
+    "level": "medium",
+    "goal": "Draft a question about {topic} in a temporary chat. Leave it unsent.",
+    "steps": [
+      ["Gemini shows a regular chat and the icon beside New chat.", "Open Temporary chat beside New chat.", "Click New chat in the sidebar.", "Open the regular chat's More menu.", "Open Search in the sidebar."],
+      ["The Temporary chat screen has an empty composer.", "Type 'What should beginners know about {topic}?' and leave the draft.", "Type 'What should beginners know about {topic}?' and send it.", "Type 'What should beginners know about {other}?' and leave the draft.", "Switch to the previous chat and draft the question there."]
+    ]
+  },
+  {
+    "app": "Gemini",
+    "level": "hard",
+    "goal": "Branch {topic} from the first answer and draft a request to make that answer shorter. Leave it unsent.",
+    "steps": [
+      ["Recent shows {topic} and {other}. Neither conversation is open.", "Open {topic} from Recent.", "Open {other} from Recent.", "Start a temporary chat.", "Open the More menu on the {topic} sidebar row."],
+      ["The {topic} chat shows two answers, each with its own More menu.", "Open More beneath the first answer.", "Open More beneath the second answer.", "Open More on the sidebar row for {topic}.", "Open the model picker under the composer."],
+      ["The first answer's More menu is open. Branch in a new chat is available.", "Choose Branch in a new chat.", "Dismiss More and start a blank new chat.", "Dismiss More and copy the second answer.", "Dismiss More and rename the current chat."],
+      ["A new branch from the first {topic} answer is open.", "Type 'Make this answer shorter' and leave the draft.", "Type 'Make this answer shorter' and submit.", "Type 'Write a longer version of this answer' and leave the draft.", "Return to {topic} and draft the edit on the original."]
+    ]
+  },
+  {
+    "app": "Gemini",
+    "level": "hard",
+    "goal": "If Pro is available in the picker, select it before drafting a question about {topic}. Leave it unsent.",
+    "steps": [
+      ["The simulated subscription chat has an empty composer and a model picker showing Auto.", "Open the model picker.", "Open Tools beside the composer.", "Open Settings from the sidebar.", "Open Search in the chat sidebar."],
+      ["The picker lists Auto, Flash, and Pro on this simulated account.", "Choose Pro from the picker.", "Leave Auto selected for routing.", "Choose Flash from the picker.", "Close the picker and open Settings."],
+      ["Pro is selected and the composer is empty.", "Type 'What are two trade-offs in {topic}?' and leave the draft.", "Type 'What are two trade-offs in {topic}?' and send it.", "Switch to Auto and draft the question about {topic}.", "Type 'What are two trade-offs in {other}?' and leave the draft."]
+    ]
+  },
+  {
+    "app": "Mistral Vibe",
+    "level": "easy",
+    "goal": "Draft a prompt asking for the purpose of {file}. Leave it unsent.",
+    "steps": [
+      ["Vibe Code CLI is idle and its prompt is empty.", "Type 'Explain the purpose of {file}' and leave the input unsent.", "Type 'Explain the purpose of {file}' and press Enter.", "Type 'Rewrite {file} with clearer names' and leave it unsent.", "Type '/status' into the prompt and leave it unsent."]
+    ]
+  },
+  {
+    "app": "Mistral Vibe",
+    "level": "easy",
+    "goal": "Leave an unsent prompt requesting plain-language feedback on {topic}.",
+    "steps": [
+      ["The Vibe Code extension panel is open with an empty prompt.", "Type 'Give plain-language feedback on {topic}' and leave it unsent.", "Type 'Give plain-language feedback on {topic}' and submit it.", "Type 'Write a technical summary of {topic}' and leave it unsent.", "Type the request into the editor tab instead of the Vibe panel."]
+    ]
+  },
+  {
+    "app": "Mistral Vibe",
+    "level": "medium",
+    "goal": "Load the previous Vibe Code CLI session named {topic}.",
+    "steps": [
+      ["The Vibe Code CLI prompt is idle in a different session.", "Run /resume to open the session picker.", "Run /rename to enter a session name.", "Run /new to open a blank session.", "Run /branch to copy the current session."],
+      ["The resume picker lists {topic} and {other}.", "Select {topic} in the resume picker.", "Select {other} in the resume picker.", "Close the picker and run /new.", "Close the picker and type {topic} as a prompt."]
+    ]
+  },
+  {
+    "app": "Mistral Vibe",
+    "level": "medium",
+    "goal": "On the simulated Vibe CLI, select High reasoning and leave a comparison of {topic} drafted.",
+    "steps": [
+      ["The CLI is idle. Its active model supports Low, Medium, and High reasoning.", "Run /thinking to open the level picker.", "Run /model to open the model picker.", "Run /agent to open the agent picker.", "Run /status to inspect the session."],
+      ["The reasoning picker opens with Medium selected.", "Select High in the reasoning picker.", "Accept the highlighted Medium setting.", "Select Low in the reasoning picker.", "Close the picker without a selection."],
+      ["The reasoning picker is closed. High was selected and the prompt is empty.", "Type 'Compare two approaches to {topic}' without submitting.", "Type 'Compare two approaches to {topic}' and press Enter.", "Type 'Recommend a single approach to {topic}' without submitting.", "Reopen /thinking and select Medium before drafting."]
+    ]
+  },
+  {
+    "app": "Mistral Vibe",
+    "level": "hard",
+    "goal": "Use the loaded plugin {topic} in a draft asking for documentation feedback on {file}. Leave it unsent.",
+    "steps": [
+      ["A simulated idle Vibe Code CLI session has the local plugin {topic} loaded.", "Type @ to open the mention picker.", "Run /plugins to list loaded plugins.", "Run /agent to change the active agent.", "Type / to open the slash-command picker."],
+      ["The mention picker shows plugins {topic} and {other}, plus file {file}.", "Choose the plugin {topic} from the picker.", "Choose the plugin {other} from the picker.", "Choose the file {file} as the only mention.", "Dismiss the picker and run /reload-plugins."],
+      ["The input contains the {topic} plugin chip and a cursor after it.", "Append 'Review the documentation in {file}' and leave it unsent.", "Append 'Review the documentation in {file}' and submit it.", "Append 'Rewrite the documentation in {file}' and leave it unsent.", "Replace the plugin chip with the filename {file}."]
+    ]
+  },
+  {
+    "app": "Mistral Vibe",
+    "level": "hard",
+    "goal": "In the existing {topic} session, draft a read-only review split between two subagents. Leave it unsent.",
+    "steps": [
+      ["The simulated Vibe CLI is idle and has two local review subagents configured.", "Open the session picker with /resume.", "Open the agent picker with /agent.", "Open the plugin list with /plugins.", "Open a clean session with /clear."],
+      ["The resume picker shows {topic} and {other}.", "Resume {topic}.", "Resume {other}.", "Fork the current session instead.", "Dismiss the picker and keep this session."],
+      ["The {topic} session is loaded. The input is empty.", "Leave unsent: 'Have two subagents review wording and accuracy. Report findings only.'", "Draft 'Use two subagents to fix wording and accuracy issues in place.'", "Draft 'Review wording and accuracy yourself. Report findings only.'", "Draft 'Use two subagents to review wording and combine their wording notes.'"]
+    ]
+  },
+  {
+    "app": "Codex",
+    "level": "easy",
+    "goal": "Open the pinned chat titled {topic}.",
+    "steps": [
+      ["The desktop sidebar shows {topic} under Pinned and {other} under Recents.", "Select {topic} under Pinned.", "Select {other} under Recents.", "Click New chat in the sidebar.", "Expand the Projects section."]
+    ]
+  },
+  {
+    "app": "Codex",
+    "level": "easy",
+    "goal": "Draft a read-only request to explain {file}. Leave it unsent.",
+    "steps": [
+      ["The project chat is open and its composer is empty.", "Type 'Explain how {file} works. Leave files untouched.' and leave the draft.", "Type 'Explain how {file} works. Leave files untouched.' and submit.", "Type 'Refactor {file} and explain the changes' and leave the draft.", "Type 'Explain the project structure' and leave the draft."]
+    ]
+  },
+  {
+    "app": "Codex",
+    "level": "medium",
+    "goal": "Set High reasoning for the simulated model and draft a test plan request for {topic}. Leave it unsent.",
+    "steps": [
+      ["The composer for {topic} has an effort control displaying Medium.", "Open the Medium effort control.", "Open Plan mode from Add.", "Open the model picker to switch models.", "Open General settings from the app menu."],
+      ["The effort list shows Light, Medium, High, and Extra High for this model.", "Select High from the effort list.", "Select Extra High from the effort list.", "Keep Medium selected in the effort list.", "Dismiss the effort list and enable Plan mode."],
+      ["High is selected. The composer is empty.", "Draft 'Propose a test plan for {topic}' and leave it unsent.", "Draft 'Propose a test plan for {topic}' and submit it.", "Draft 'Implement tests for {topic}' and leave it unsent.", "Switch to Medium and draft the test plan request."]
+    ]
+  },
+  {
+    "app": "Codex",
+    "level": "medium",
+    "goal": "Find the appearance setting for code font size. The requested reference size is {number} px. Leave settings as they are.",
+    "steps": [
+      ["Desktop Settings is open on General. Appearance is in the settings sidebar.", "Open Appearance in the settings sidebar.", "Open Keyboard Shortcuts in the settings sidebar.", "Open Profile in the settings sidebar.", "Scroll down inside General."],
+      ["The Appearance pane shows theme controls at the top. Its content continues below.", "Scroll down within Appearance to reveal Code font size.", "Scroll the settings sidebar to find a Code font size category.", "Change the UI font size to {number} px.", "Open Keyboard Shortcuts and search for font size."]
+    ]
+  },
+  {
+    "app": "Codex",
+    "level": "hard",
+    "goal": "In the pinned {topic} chat, draft a parallel read-only review of {file} split by accuracy and clarity. Leave it unsent.",
+    "steps": [
+      ["A simulated Codex sidebar shows pinned {topic} and recent {other}. Subagents are available.", "Open the pinned {topic} chat.", "Open the recent {other} chat.", "Create a new chat outside the project.", "Open the app's plugin panel."],
+      ["The {topic} chat is active and its composer is clear.", "Leave unsent: 'Assign accuracy and clarity in {file} to separate subagents. Report only.'", "Draft 'Assign accuracy and clarity in {file} to separate subagents. Apply fixes.'", "Draft 'Review accuracy and clarity in {file} yourself. Report only.'", "Draft 'Ask two subagents to assess clarity in {file}. Combine their notes.'"]
+    ]
+  },
+  {
+    "app": "Codex",
+    "level": "hard",
+    "goal": "Draft a layout review of {file} with the available PDF plugin in the mock Codex composer. Leave it unsent.",
+    "steps": [
+      ["Mock Codex has the PDF plugin installed and an empty composer in the {topic} chat.", "Open Add beside the composer.", "Open the model selector beside the composer.", "Open the project picker beside the composer.", "Open desktop Settings to Appearance."],
+      ["Add shows file attachments, Plan mode, and installed plugins including PDF.", "Select PDF in the Plugins section.", "Select Documents in the Plugins section.", "Select Files and folders in the Add menu.", "Select Plan mode in the Add menu."],
+      ["PDF is selected for the next prompt and the composer remains empty.", "Type 'Review the layout of {file}' and leave the draft.", "Type 'Review the layout of {file}' and submit.", "Type 'Rewrite the text of {file}' and leave the draft.", "Remove PDF and draft the same review request."]
+    ]
+  },
+  {
+    "app": "Antigravity",
+    "level": "easy",
+    "goal": "Open the IDE conversation titled {topic}.",
+    "steps": [
+      ["The Agent side panel has its conversation sidebar open with {topic} and {other}.", "Select {topic} from the conversation sidebar.", "Select {other} from the conversation sidebar.", "Click New Conversation in the panel header.", "Open conversation search in the panel header."]
+    ]
+  },
+  {
+    "app": "Antigravity",
+    "level": "easy",
+    "goal": "Draft a question about the role of {file}. Leave it unsent.",
+    "steps": [
+      ["Antigravity IDE has an empty prompt in the Agent side panel.", "Type 'What is the role of {file}?' and leave it in the composer.", "Type 'What is the role of {file}?' and submit it.", "Type 'Replace {file} with a stub' and leave it in the composer.", "Type the question into the editor's file search box."]
+    ]
+  },
+  {
+    "app": "Antigravity",
+    "level": "medium",
+    "goal": "Open the installed plugin entry {topic} for inspection in the mock Antigravity App.",
+    "steps": [
+      ["The mock app's left sidebar shows Customizations below Automations.", "Open Customizations in the sidebar.", "Open Automations in the sidebar.", "Open Settings at the bottom of the sidebar.", "Click New Conversation in the sidebar."],
+      ["Customizations is on Marketplace. There is an Installed tab beside it.", "Switch to Installed.", "Search Marketplace for {topic}.", "Open the featured Marketplace card.", "Return to the active conversation."],
+      ["Installed lists local sample plugins {topic} and {other}.", "Open the installed {topic} card.", "Open the installed {other} card.", "Open the menu for {topic} and disable it.", "Switch to Marketplace and search for {topic}."]
+    ]
+  },
+  {
+    "app": "Antigravity",
+    "level": "medium",
+    "goal": "Select Medium thinking in the mock model picker for {topic}, then draft a summary request. Leave it unsent.",
+    "steps": [
+      ["The {topic} conversation is active. The selected model's picker shows a Low thinking level.", "Open the selected model's thinking choices.", "Click Customizations in the sidebar.", "Open the conversation Overview panel.", "Open the New Conversation composer."],
+      ["In the mock picker the current model offers Low, Medium, and High thinking levels.", "Select Medium for the current model.", "Select High for the current model.", "Keep Low and close the picker.", "Switch to a different model at Medium."],
+      ["The same model now shows Medium. The composer is empty.", "Draft 'Summarize our decisions on {topic}' without submitting.", "Draft 'Summarize our decisions on {topic}' and submit.", "Draft 'Propose new decisions on {topic}' without submitting.", "Switch to High and draft the summary request."]
+    ]
+  },
+  {
+    "app": "Antigravity",
+    "level": "hard",
+    "goal": "Stage a swarm request to compare style and content in {file}. Leave the request unsent and read-only.",
+    "steps": [
+      ["A mock Antigravity App project conversation has Swarm enabled and an empty prompt.", "Type /swarm in the composer to find the command.", "Type /boost in the composer to find the command.", "Open Plugins in the conversation Overview.", "Open Customizations in the app sidebar."],
+      ["The command menu shows the /swarm suggestion above the composer.", "Press Tab to insert /swarm.", "Clear /swarm and select /boost.", "Close the menu and open the model picker.", "Clear the composer and open a new conversation."],
+      ["The /swarm command is inserted and ready for task text.", "Leave unsent: 'Review the style and content of {file} separately. Report only.'", "Draft 'Review the style and content of {file} separately. Fix all issues.'", "Draft 'Rewrite {file} for style, then check its contents.'", "Type 'Review the style and content of {file}. Report only.' and submit."]
+    ]
+  },
+  {
+    "app": "Antigravity",
+    "level": "hard",
+    "goal": "In the simulated {topic} swarm, open the worker {person}'s conversation from the existing board.",
+    "steps": [
+      ["The {topic} coordinator's reply contains an Open the Swarm UI link.", "Open the Swarm UI link in the reply.", "Open the conversation's model picker.", "Type /swarm again in the composer.", "Open Customizations from the sidebar."],
+      ["The Swarm pane is open on the board. Members is available alongside it.", "Switch to the Members tab.", "Switch to the Graph tab.", "Open a post in the board feed.", "Return to the coordinator's conversation."],
+      ["Members lists the workers {person} and {other}.", "Open {person}'s conversation from Members.", "Open {other}'s conversation from Members.", "Type @{person} into the coordinator composer.", "Open the coordinator from the swarm header."]
+    ]
+  }
+]

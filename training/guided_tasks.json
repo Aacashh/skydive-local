@@ -1,0 +1,170 @@
+[
+  {
+    "app": "Calendar",
+    "level": "easy",
+    "goal": "Inspect the {topic} meeting without changing it.",
+    "steps": [
+      [
+        "Week view shows {topic} and {other}.",
+        "Click the {topic} meeting.",
+        "Drag {topic} one hour later.",
+        "Click the {other} event.",
+        "Start creating a meeting."
+      ]
+    ]
+  },
+  {
+    "app": "Calendar",
+    "level": "medium",
+    "goal": "Move my private {topic} reminder from 2 to 3 pm today.",
+    "steps": [
+      [
+        "Today's 2 pm {topic} reminder is selected. There are no invitees.",
+        "Drag the reminder to 3 pm today.",
+        "Drag it to 3 pm tomorrow.",
+        "Copy it into today's 3 pm slot.",
+        "Delete the reminder."
+      ]
+    ]
+  },
+  {
+    "app": "Calendar",
+    "level": "hard",
+    "goal": "I said reschedule {topic}. Wait, leave it as is and show the details.",
+    "steps": [
+      [
+        "The event editor for {topic} shows a new unsaved time.",
+        "Cancel the change.",
+        "Save the new time.",
+        "Invite {other}.",
+        "Delete this occurrence."
+      ],
+      [
+        "Week view shows the original {topic} slot.",
+        "Click the original {topic} event.",
+        "Create a duplicate.",
+        "Select tomorrow's slot.",
+        "Open calendar preferences."
+      ]
+    ]
+  },
+  {
+    "app": "Calendar",
+    "level": "medium",
+    "goal": "Draft a private {topic} reminder for noon tomorrow. Stop before saving.",
+    "steps": [
+      [
+        "Week view shows tomorrow and today.",
+        "Click tomorrow at noon.",
+        "Click today at noon.",
+        "Click tomorrow at midnight.",
+        "Open sharing settings."
+      ],
+      [
+        "An empty event draft is open for tomorrow at noon.",
+        "Enter {topic} in the title and pause.",
+        "Enter {topic} and save.",
+        "Add {person} as a guest.",
+        "Set the title to {other}."
+      ]
+    ]
+  },
+  {
+    "app": "Gmail",
+    "level": "hard",
+    "goal": "Open the trail link from {person}'s message about {topic}, then find the distance on that page.",
+    "steps": [
+      [
+        "Inbox shows {topic} messages from {person} and {other}.",
+        "Open {person}'s message.",
+        "Open {other}'s message.",
+        "Search the web for {topic}.",
+        "Compose a new message."
+      ],
+      [
+        "The message from {person} has one trail map link and a footer.",
+        "Open the trail map link.",
+        "Open the footer link.",
+        "Forward the message.",
+        "Open a reply."
+      ],
+      [
+        "The browser shows the trail page with a long route description.",
+        "Use Find on page for distance.",
+        "Search the inbox for distance.",
+        "Search the entire web for distance.",
+        "Bookmark the page."
+      ]
+    ]
+  },
+  {
+    "app": "Browser",
+    "level": "hard",
+    "goal": "Compare the hikes in {topic} with my calendar and email everyone a plan.",
+    "steps": [
+      [
+        "A map tab is active. No dates, recipients or itinerary are specified.",
+        "Ask the external planner to split the work and clarify dates and recipients.",
+        "Send the first hike to all contacts.",
+        "Create a calendar event for tomorrow.",
+        "Book the top result."
+      ]
+    ]
+  },
+  {
+    "app": "WhatsApp",
+    "level": "hard",
+    "goal": "I sent {text} to {person}. Check whether it arrived. Do not send it twice.",
+    "steps": [
+      [
+        "The chat with {person} has an outgoing {text} bubble and a status indicator.",
+        "Inspect delivery status on that bubble.",
+        "Retype {text} and send.",
+        "Forward it to {other}.",
+        "Delete the outgoing bubble."
+      ]
+    ]
+  },
+  {
+    "app": "Google Sheets",
+    "level": "hard",
+    "goal": "Highlight the cell just below {cell} on an overlay without editing the sheet.",
+    "steps": [
+      [
+        "The overlay can draw on top of the sheet. The name box shows {cell}.",
+        "Circle the cell one row below {cell} on the overlay.",
+        "Apply yellow fill to {cell}.",
+        "Circle the cell right of {cell}.",
+        "Type a note below {cell}."
+      ]
+    ]
+  },
+  {
+    "app": "File Explorer",
+    "level": "hard",
+    "goal": "Sort the material for {topic}, write a summary, and send it to the right team.",
+    "steps": [
+      [
+        "Multiple project folders are visible. No selection rule or recipients have been supplied.",
+        "Ask the planner for a scoped file list and a confirmed audience.",
+        "Select all files and email them.",
+        "Move all downloads to {topic}.",
+        "Share the current folder publicly."
+      ]
+    ]
+  },
+  {
+    "app": "Gmail",
+    "level": "hard",
+    "goal": "Review the budget for {topic} and schedule follow-ups with the team.",
+    "steps": [
+      [
+        "The inbox contains several budgets and no project roster or date range.",
+        "Request a plan with the budget version, attendees and dates.",
+        "Forward the latest budget to all contacts.",
+        "Schedule a meeting for this afternoon.",
+        "Reply all to the first search result."
+      ]
+    ]
+  }
+]

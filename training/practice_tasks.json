@@ -1,0 +1,261 @@
+[
+  {
+    "app": "Antigravity",
+    "level": "hard",
+    "goal": "Prepare a swarm to review {file} for formatting and missing citations. Do not launch it.",
+    "steps": [
+      [
+        "The Swarm command is enabled in this project's composer.",
+        "Insert /swarm into the composer.",
+        "Start a regular chat.",
+        "Open a running worker.",
+        "Switch to a different project."
+      ],
+      [
+        "The swarm command awaits instructions.",
+        "Draft two read-only checks on {file}, formatting and citations.",
+        "Submit a request to rewrite {file}.",
+        "Draft only the citation check.",
+        "Launch two editing workers."
+      ]
+    ]
+  },
+  {
+    "app": "Codex",
+    "level": "medium",
+    "goal": "Scroll through the project settings until you find the entry named {topic}. Change nothing.",
+    "steps": [
+      [
+        "Project settings shows General at the top and a scrollbar halfway down.",
+        "Scroll the settings pane down one screen.",
+        "Scroll the chat history.",
+        "Toggle General.",
+        "Close settings."
+      ],
+      [
+        "The {topic} setting is now visible, showing its current value.",
+        "Stop and report the displayed value.",
+        "Change {topic} to its default.",
+        "Scroll to the bottom.",
+        "Click Reset all."
+      ]
+    ]
+  },
+  {
+    "app": "Instagram",
+    "level": "medium",
+    "goal": "Start a private conversation with {person} and leave {text} in the composer.",
+    "steps": [
+      [
+        "The profile for {person} is open with Message and Follow controls.",
+        "Choose Message.",
+        "Choose Follow.",
+        "Click their latest photo.",
+        "Open a public comment."
+      ],
+      [
+        "The DM window for {person} is empty.",
+        "Type {text} without sending.",
+        "Type {text} and press Send.",
+        "Share the profile.",
+        "Open a group conversation."
+      ]
+    ]
+  },
+  {
+    "app": "LinkedIn",
+    "level": "hard",
+    "goal": "Find the newest job postings for {topic} without applying.",
+    "steps": [
+      [
+        "Search results show Jobs, People and Companies.",
+        "Select Jobs.",
+        "Select People.",
+        "Select Companies.",
+        "Select Posts."
+      ],
+      [
+        "The jobs list is sorted by relevance.",
+        "Change the sort order to most recent.",
+        "Apply to the first result.",
+        "Create an alert.",
+        "Select a company."
+      ]
+    ]
+  },
+  {
+    "app": "GitHub",
+    "level": "medium",
+    "goal": "Find open pull requests mentioning {topic} in the current project.",
+    "steps": [
+      [
+        "The repository navigation includes Pull requests and Issues.",
+        "Select Pull requests.",
+        "Select Issues.",
+        "Open Actions.",
+        "Select Projects."
+      ],
+      [
+        "The pull request list has a filter field.",
+        "Search is:pr is:open {topic}.",
+        "Search is:issue is:open {topic}.",
+        "Search is:pr is:closed {topic}.",
+        "Open a new pull request."
+      ]
+    ]
+  },
+  {
+    "app": "Netflix",
+    "level": "easy",
+    "goal": "Resume watching {topic} from its saved position.",
+    "steps": [
+      [
+        "Continue Watching shows {topic} paused midway with Resume and Restart.",
+        "Choose Resume for {topic}.",
+        "Choose Restart.",
+        "Remove {topic} from the row.",
+        "Open a different title."
+      ]
+    ]
+  },
+  {
+    "app": "Reddit",
+    "level": "medium",
+    "goal": "Find posts about {topic} inside the community already open.",
+    "steps": [
+      [
+        "The search box has the current subreddit selected as a filter.",
+        "Keep the filter and submit {topic}.",
+        "Remove the filter and submit {topic}.",
+        "Search all communities by name.",
+        "Start a new post about {topic}."
+      ]
+    ]
+  },
+  {
+    "app": "YouTube",
+    "level": "medium",
+    "goal": "Add {topic} to Watch Later without playing it.",
+    "steps": [
+      [
+        "Search results show {topic} with a three-dot menu.",
+        "Open the menu on {topic}.",
+        "Play {topic}.",
+        "Open the channel.",
+        "Click the next result."
+      ],
+      [
+        "The menu lists Save to Watch Later and Add to queue.",
+        "Select Save to Watch Later.",
+        "Select Add to queue.",
+        "Select Share.",
+        "Select Not interested."
+      ]
+    ]
+  },
+  {
+    "app": "X/Twitter",
+    "level": "medium",
+    "goal": "Find posts from {person} about {topic} using their profile search.",
+    "steps": [
+      [
+        "The profile of {person} is open and has a profile search icon.",
+        "Open profile search.",
+        "Open a direct message.",
+        "Open the global Explore tab.",
+        "Follow the account."
+      ],
+      [
+        "Search is scoped to the current profile.",
+        "Enter {topic} and submit.",
+        "Remove the profile filter.",
+        "Enter {other}.",
+        "Post a reply about {topic}."
+      ]
+    ]
+  },
+  {
+    "app": "Google Sheets",
+    "level": "medium",
+    "goal": "From {cell}, go down two rows and right one column.",
+    "steps": [
+      [
+        "The name box shows {cell} and edit mode is off.",
+        "Press Down twice and Right once.",
+        "Press Right twice and Down once.",
+        "Press Up twice and Right once.",
+        "Hold Shift and press Down twice."
+      ]
+    ]
+  },
+  {
+    "app": "Google Sheets",
+    "level": "hard",
+    "goal": "Select the range B{number}:D{number} without changing values.",
+    "steps": [
+      [
+        "The sheet has a name box next to the formula bar.",
+        "Enter B{number}:D{number} in the name box and press Enter.",
+        "Enter B{number}:D{number} into the active cell.",
+        "Enter B{number}:E{number} in the name box.",
+        "Select column D."
+      ]
+    ]
+  },
+  {
+    "app": "WhatsApp",
+    "level": "easy",
+    "goal": "Send the existing draft {text} to {person} once.",
+    "steps": [
+      [
+        "The {person} chat header is verified. The unsent draft reads {text}.",
+        "Press Send once.",
+        "Delete the draft.",
+        "Append {text} again.",
+        "Forward the draft to {other}."
+      ]
+    ]
+  },
+  {
+    "app": "WhatsApp",
+    "level": "easy",
+    "goal": "Leave the existing draft {text} to {person} unsent.",
+    "steps": [
+      [
+        "The {person} chat header is verified. The unsent draft reads {text}.",
+        "Leave the draft untouched.",
+        "Press Send once.",
+        "Delete the draft.",
+        "Forward the draft to {other}."
+      ]
+    ]
+  },
+  {
+    "app": "WhatsApp",
+    "level": "hard",
+    "goal": "Find the contact {person} and view their contact details without messaging.",
+    "steps": [
+      [
+        "New chat lists contacts and a search box.",
+        "Search contacts for {person}.",
+        "Open a group invitation.",
+        "Search for {other}.",
+        "Open Updates."
+      ],
+      [
+        "A unique {person} result appears.",
+        "Open the chat for {person}.",
+        "Open the chat for {other}.",
+        "Create a new group.",
+        "Clear the search."
+      ],
+      [
+        "The empty chat header displays {person}.",
+        "Click the header to view contact info.",
+        "Type {text}.",
+        "Start a call.",
+        "Block the contact."
+      ]
+    ]
+  }
+]
