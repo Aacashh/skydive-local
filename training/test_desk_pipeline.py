@@ -35,6 +35,67 @@ class PipelineTests(unittest.TestCase):
                     self.assertEqual(phase.call_count, 1)
                 self.assertIn("smoke.flag",phase.call_args_list[0].args[3])
                 self.assertEqual(sleep.call_count, 25)
-                self.assertTrue(all(c.args == (10,) for c in sleep.call_args_list))
+                self.assertTrue(all(c.args == (900,) for c in sleep.call_args_list))
                 self.assertTrue(all(c.args[1:] == ("new","--gpu","A100") for c in call.call_args_list))
                 stop.assert_called_once_with(phase.call_args.args[0])
+
+    def test_capacity_order_and_cooldown(self):
+        self.assertEqual(host.gpu_order("T4, L4, H100, A100."), ("A100", "L4"))
+        order = host.gpu_order("L4, A100-40GB, A100-80GB")
+        self.assertEqual(order, ("A100-80GB", "A100-40GB", "L4"))
+        refusal = CompletedProcess([], 1, "", "503 Service Unavailable")
+        with patch.object(host.cli, "call", side_effect=[refusal]*3+[CompletedProcess([], 0)]) as call, \
+             patch.object(host.cli.time, "sleep") as sleep:
+            name, gpu = host.cli.acquire(2, host.COOLDOWN, gpus=order, per_attempt=True)
+        self.assertEqual(gpu, "A100")
+        self.assertTrue(name.startswith("aakash-a100-"))
+        self.assertEqual([c.args[-1] for c in call.call_args_list], [*order, order[0]])
+        self.assertEqual([c.args for c in sleep.call_args_list], [(900,)]*3)
+
+    def test_l4_smoke_before_full(self):
+        update = dict(stage="reward", consistency=dict(checked=8, max_divergence=0.001))
+        report = dict(complete=True, smoke=True, updates=[update]*16)
+        with patch.object(host.Path, "mkdir"), patch.object(host, "available_gpus", return_value=("A100", "L4")), \
+             patch.object(host.cli, "acquire", return_value=("session", "L4")) as acquire, \
+             patch.object(host.cli, "stop") as stop, patch.object(host, "run_phase", return_value=report) as phase:
+            host.launch(start=True, smoke_pipeline=True)
+        acquire.assert_called_once_with(24, 900, gpus=("A100", "L4"), per_attempt=True)
+        self.assertEqual([c.args[:2] for c in phase.call_args_list], [("session", "L4")]*2)
+        self.assertEqual(["smoke.flag" in c.args[3] for c in phase.call_args_list], [True, False])
+        stop.assert_called_once_with("session")
+
+    def test_tuning_respects_memory_and_throughput(self):
+        def measure(n):
+            if n == 16:
+                raise MemoryError
+            return (3 if n == 8 else 1), n * 2**30
+        for budget, expected in ((3, 2), (10, 4)):
+            calls = []
+            profile = desk_train.tune_batches((1, 2, 4, 8, 16), measure, budget * 2**30,
+                                              MemoryError, lambda: calls.append("cleanup"))
+            self.assertEqual(profile["batch"], expected)
+            self.assertEqual(calls, ["cleanup"])
+        with self.assertRaises(MemoryError):
+            desk_train.tune_batches((16,), measure, 1, MemoryError, lambda: None)
+
+    def test_cuda_probes_leave_training_state_intact(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("torch unavailable")
+        if not torch.cuda.is_available():
+            self.skipTest("CUDA unavailable")
+        model = torch.nn.Linear(16, 10, device="cuda")
+        optimizer = torch.optim.AdamW(model.parameters())
+        weight = model.weight.detach().clone()
+        rng = torch.cuda.get_rng_state()
+        def policy(views):
+            self.assertEqual(model.training, torch.is_grad_enabled())
+            return model(torch.randn(len(views), 16, device="cuda"))
+        profile = desk_train.profile_policy(torch, model, policy, optimizer)
+        self.assertTrue(model.training)
+        self.assertTrue(torch.equal(weight, model.weight))
+        self.assertTrue(torch.equal(rng, torch.cuda.get_rng_state()))
+        self.assertTrue(all(p.grad is None for p in model.parameters()))
+        self.assertEqual(profile["train"]["trials"][-1]["batch"], 8)
+        self.assertEqual(profile["evaluation"]["trials"][-1]["batch"], 128)

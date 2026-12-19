@@ -19,7 +19,7 @@ Usage (from project root in PowerShell or CMD):
   # Local CPU preflight only (0 GPU credits):
   .\\.venv\\Scripts\\python.exe -X utf8 -u -m training.run_experiment_v2
 
-  # Full A100 smoke-gated controlled experiment (live terminal monitoring):
+  # Full A100/L4 smoke-gated controlled experiment (live terminal monitoring):
   .\\.venv\\Scripts\\python.exe -X utf8 -u -m training.run_experiment_v2 --start
 """
 import argparse
@@ -167,9 +167,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--smoke-only", action="store_true",
                         help="Run only the short 8-warm / 16-reward smoke profile (use with --start for remote smoke).")
     parser.add_argument("--allow-l4", action="store_true",
-                        help="Allow L4 fallback (default uses --a100-pipeline for smoke-then-full on one A100).")
+                        help="Compatibility flag. L4 fallback is enabled by default.")
     parser.add_argument("--rounds", type=int, choices=range(1, 101), default=24,
-                        help="Allocation retry rounds when --allow-l4 or --smoke-only is used (default 24).")
+                        help="Allocation retry rounds (default 24).")
     parser.add_argument("--baseline", default=desk_colab.DEFAULT_BASELINE,
                         help="Saved baseline run directory name under training/output/ (default aakash-a100-350e626ccc).")
     parser.add_argument("--fresh-test-offset", type=int, default=1000,
@@ -215,11 +215,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         args.baseline = ""
 
     existing_runs = {p.name for p in OUTPUT_DIR.glob("aakash-*") if p.is_dir()} if OUTPUT_DIR.is_dir() else set()
-    use_a100_pipeline = bool(args.start and not args.smoke_only and not args.allow_l4)
+    use_smoke_pipeline = args.start and not args.smoke_only
 
     if args.start:
-        mode_desc = ("A100 smoke-gated full pipeline" if use_a100_pipeline
-                     else ("remote smoke only" if args.smoke_only else "A100/L4 full run"))
+        mode_desc = "A100 80/40 GB then L4, 15 min cooldown, " + (
+            "smoke then full" if use_smoke_pipeline else "smoke only")
         _banner(f"STAGE 2/3 · COLAB GPU TRAINING ({mode_desc.upper()})")
     else:
         print("\nRunning bundle & fresh-split preflight (dry run; pass --start to launch Colab GPU)...", flush=True)
@@ -230,7 +230,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         rounds=args.rounds,
         parent=None,
         smoke=args.smoke_only,
-        a100_pipeline=use_a100_pipeline,
+        smoke_pipeline=use_smoke_pipeline,
         experiment_v2=True,
         baseline=args.baseline,
         fresh_test_offset=args.fresh_test_offset,

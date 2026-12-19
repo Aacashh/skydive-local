@@ -193,7 +193,8 @@ def acquire(rounds,interval,*,gpus=None,per_attempt=False):
             if per_attempt and attempted:
                 time.sleep(interval)
             attempted = True
-            name = "aakash-"+gpu.lower()+"-"+secrets.token_hex(5)
+            family = "A100" if gpu.upper().startswith("A100") else gpu
+            name = "aakash-"+family.lower()+"-"+secrets.token_hex(5)
             print(f"Round {i}{f'/{rounds}' if rounds else ''} · requesting {gpu} · {name}",flush=True)
             try:
                 try:
@@ -202,7 +203,7 @@ def acquire(rounds,interval,*,gpus=None,per_attempt=False):
                     reconcile_timeout(name,gpu,interval)
                     continue
                 if result.returncode==0:
-                    return name,gpu
+                    return name,family
                 detail = (result.stdout+result.stderr).strip()
                 if allocation_timed_out(detail):
                     reconcile_timeout(name,gpu,interval)

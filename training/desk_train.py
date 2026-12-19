@@ -68,6 +68,63 @@ def rollout_batches(episodes, micro):
             yield active[i:i+micro]
 
 
+def tune_batches(sizes, measure, budget, oom, recover):
+    """Choose measured throughput within the VRAM budget, leaving room for longer prompts."""
+    trials = []
+    for size in sizes:
+        try:
+            seconds, peak = measure(size)
+        except oom:
+            if not trials:
+                raise
+            break
+        if peak > budget and trials:
+            break
+        trials.append(dict(batch=size, views_per_second=round(size / seconds, 3),
+                           peak_mib=peak // 2**20))
+        if peak >= budget:
+            break
+    # Release cached allocations after leaving any OOM exception scope.
+    recover()
+    best = max(trials, key=lambda t: t["views_per_second"])
+    return dict(batch=best["batch"], trials=trials)
+
+
+def profile_policy(torch, model, policy, optimizer):
+    cuda = torch.cuda
+    free, total = cuda.mem_get_info()
+    budget = cuda.memory_allocated() + int(0.85 * free)
+    # Use independent training views. Do not consume the curriculum or sample actions.
+    views = [Desktop(seed).view() for seed in range(8)]
+
+    def probe(size):
+        optimizer.zero_grad(set_to_none=True)
+        logits = policy((views * ((size + 7) // 8))[:size])
+        if torch.is_grad_enabled():
+            logits.sum().backward()
+        cuda.synchronize()
+
+    def measure(size):
+        cuda.reset_peak_memory_stats()
+        probe(size)  # warm up kernels for this shape
+        start = time.perf_counter()
+        probe(size)
+        return time.perf_counter() - start, cuda.max_memory_allocated()
+
+    def recover():
+        optimizer.zero_grad(set_to_none=True)
+        cuda.empty_cache()
+
+    with torch.random.fork_rng(devices=[cuda.current_device()]):
+        train = tune_batches((1, 2, 4, 8), measure, budget, cuda.OutOfMemoryError, recover)
+        with desk_eval._eval_mode(model):
+            evaluation = tune_batches((1, 2, 4, 8, 16, 32, 64, 128), measure, budget,
+                                      cuda.OutOfMemoryError, recover)
+    cuda.reset_peak_memory_stats()
+    return dict(total_mib=total // 2**20, budget_mib=budget // 2**20,
+                train=train, evaluation=evaluation)
+
+
 def main():
     import torch
     from transformers import AutoProcessor, Qwen3_5ForConditionalGeneration
@@ -82,7 +139,7 @@ def main():
     torch.manual_seed(train_seed)
     rng = random.Random(train_seed)
     gpu = torch.cuda.get_device_name()
-    micro = 4 if "L4" in gpu else 8
+    torch.set_float32_matmul_precision("high")
     environment = sha256(Path("desk_env.py").read_bytes()).hexdigest()
     simulator = desk_replay.simulator_digest(Path("."))
     report = dict(smoke=smoke, experiment=exp, base=BASE, revision=REV, gpu=gpu,
@@ -143,6 +200,10 @@ def main():
         fresh_sampler = None
 
     policy = desk_policy.build_scorer(processor, model, tokens)
+    profile = report["gpu_profile"] = profile_policy(torch, model, policy, optimizer)
+    micro = profile["train"]["batch"]
+    eval_micro = profile["evaluation"]["batch"]
+    print("GPU profile", json.dumps(profile), flush=True)
     greedy = desk_policy.greedy_selector(policy)
     legal = None  # every letter is a legal choice, in rollout and update
 
@@ -150,6 +211,22 @@ def main():
         logits = policy(views)
         actions, logps = desk_policy.choose_actions(logits, sample, legal)
         return list(zip(actions, logps))
+
+    def eval_actions(views):
+        nonlocal eval_micro
+        choices = []
+        while len(choices) < len(views):
+            start = len(choices)
+            try:
+                choices.extend(policy(views[start:start+eval_micro]).argmax(-1).tolist())
+                continue
+            except torch.cuda.OutOfMemoryError:
+                if eval_micro == 1:
+                    raise
+                eval_micro //= 2
+                profile["evaluation"]["batch"] = eval_micro
+            torch.cuda.empty_cache()
+        return choices
 
     def evaluate(split, seeds_or_n, stage, *, partition=None):
         seeds = list(range(seeds_or_n)) if isinstance(seeds_or_n, int) else list(seeds_or_n)
@@ -172,14 +249,15 @@ def main():
         with open("eval.jsonl", "a", encoding="utf8") as writer:
             return desk_eval.evaluate(lambda seed: Desktop(seed, split), greedy,
                                       manifest, writer, seeds=seeds, model=model, independent=True,
-                                      batch_policy=lambda views: policy(views).argmax(-1).tolist(),
-                                      micro=micro)
+                                      batch_policy=eval_actions,
+                                      micro=eval_micro)
 
     def checkpoint(stage, *, saved=False):
         if not saved:
             model.save_pretrained(stage)
         report.update(seconds=round(time.monotonic()-start, 2),
-                      peak_mib=torch.cuda.max_memory_allocated()//2**20)
+                      peak_mib=torch.cuda.max_memory_allocated()//2**20,
+                      peak_reserved_mib=torch.cuda.max_memory_reserved()//2**20)
         if stratified:
             report["replay"] = pool.summary()
             Path("replay_strata.json").write_text(json.dumps(pool.export_entries(), indent=2))
@@ -193,7 +271,7 @@ def main():
             for name in ["metrics.json", "replay.json", "replay_strata.json",
                          "experiment.json", "baseline_comparison.json",
                          "shadow_workflows.json",
-                         "manifest.json", "trajectories.jsonl", "train.log", "eval.jsonl",
+                         "manifest.json", "trajectories.jsonl", "train.log", "eval.jsonl", "gpu.csv",
                          "desk_eval.py", "desk_score.py", "desk_train.py", "desk_collect.py",
                          "desk_policy.py", "desk_objective.py", "desk_replay.py", "desk_shadow.py",
                          "warm/adapter_model.safetensors", "warm/adapter_config.json",

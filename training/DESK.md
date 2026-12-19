@@ -24,6 +24,12 @@ Six [Mistral 5 Flash](https://docs.mistral.ai/models/mistral-5-flash) calls gene
 .\.venv\Scripts\python.exe -X utf8 -u -m training.desk_colab --start
 ```
 
-The first command runs preflight only. The second requests a paid runtime. It tries A100 then L4 for up to 24 rounds with 10 seconds between allocation attempts, stops on auth or billing errors and releases the assigned session on exit. The kernel also has a 3-hour 15-minute release watchdog. Keep the host running for checkpoint downloads and final collection.
+The first command runs preflight only. The second requests a paid runtime. It prefers A100 80 GB, A100 40 GB, then L4 for up to 24 rounds with 15 minutes between requests. When Colab exposes only A100, it accepts either capacity before falling back to L4. It stops on auth or billing errors and releases the assigned session on exit. The kernel also has a 3-hour 15-minute release watchdog. Keep the host running for checkpoint downloads and final collection.
 
 Artifacts live in `training/output/<session>/`. The launcher uploads an explicit source and data bundle without API keys or desktop data. It periodically checks and copies `checkpoint.zip`. The final `output.zip` contains adapters, evaluation metrics, training logs, replay seeds and synthetic trajectories. To continue a reward-stage checkpoint in a new round, add `--parent <session>`. The next round initializes from the reward adapter and hard seeds, resets the optimizer and baseline, skips supervised warm-up and evaluates the starting policy again. It never trains on live user activity or automatically deploys a checkpoint.
+
+## GPU tuning for Experiment 2
+
+Run `python -m training.run_experiment_v2` for preflight. Add `--start` for smoke and full training on one runtime. The WSL launcher retries indefinitely by default. Both use the same accelerator preferences and cooldown.
+
+Each phase benchmarks BF16 training and greedy inference independently on training views. The trainer reserves 15% of free VRAM for longer prompts and optimizer state. Training and rollout use the same microbatch, capped at eight to preserve the update size and log-probability checks. Evaluation can batch up to 128 views. Inspect `metrics.json` under `gpu_profile` for benchmark throughput and peak allocation. The worker samples utilization, memory and power in `gpu.csv` every five seconds.

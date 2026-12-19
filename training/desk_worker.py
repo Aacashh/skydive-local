@@ -58,14 +58,21 @@ def stream_new_logs():
         sys.stdout.flush()
 
 
-with open("train.log","w",encoding="utf8") as log:
-    job = subprocess.Popen([sys.executable,"-u","desk_train.py"],stdout=log,stderr=subprocess.STDOUT,
-                           env=dict(os.environ,HF_HUB_DISABLE_PROGRESS_BARS="1"))
-    while job.poll() is None:
-        try:
-            job.wait(10)
-        except subprocess.TimeoutExpired:
-            stream_new_logs()
+with open("gpu.csv", "w") as samples, open("train.log","w",encoding="utf8") as log:
+    monitor = subprocess.Popen([
+        "nvidia-smi", "--query-gpu=timestamp,name,utilization.gpu,memory.used,memory.total,power.draw",
+        "--format=csv", "-l", "5"], stdout=samples)
+    try:
+        job = subprocess.Popen([sys.executable,"-u","desk_train.py"],stdout=log,stderr=subprocess.STDOUT,
+                               env=dict(os.environ,HF_HUB_DISABLE_PROGRESS_BARS="1"))
+        while job.poll() is None:
+            try:
+                job.wait(10)
+            except subprocess.TimeoutExpired:
+                stream_new_logs()
+    finally:
+        monitor.terminate()
+        monitor.wait(timeout=10)
 stream_new_logs()
 os.chdir("/content")
 if job.returncode:

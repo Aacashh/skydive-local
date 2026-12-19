@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 echo ============================================================================
-echo   AakashDive Controlled Experiment 2 — WSL Colab CLI (A100 then L4, 10s)
+echo   AakashDive Controlled Experiment 2 — WSL Colab CLI (A100 80/40 GB then L4, 15 min cooldown)
 echo ============================================================================
 echo.
 wsl -d Ubuntu -- python3 -u -m training.run_experiment_v2_wsl --start

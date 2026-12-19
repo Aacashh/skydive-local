@@ -153,8 +153,30 @@ def check_smoke(report):
     print("Smoke passed. Maximum divergence", max(c["max_divergence"] for c in checks), flush=True)
 
 
+COOLDOWN = 15 * 60
+
+
+def gpu_order(help_text):
+    """Only send accelerator names explicitly advertised by this CLI."""
+    variants = {int(size): token for token, size in re.findall(
+        r"\b(A100[-_]?(80|40)G(?:B)?)\b", help_text, re.I)}
+    order = [variants[size] for size in (80, 40) if size in variants]
+    if not order or (40 not in variants and re.search(r"\bA100\b(?!-)", help_text, re.I)):
+        order.append("A100")
+    return (*order, "L4")
+
+
+def available_gpus():
+    result = subprocess.run([str(cli.CLI), "help", "new"], capture_output=True,
+                            text=True, encoding="utf8", errors="replace", timeout=60, check=True)
+    order = gpu_order(result.stdout)
+    if order == ("A100", "L4"):
+        print("Colab assigns A100 capacity automatically (80 or 40 GB).", flush=True)
+    return order
+
+
 def launch(start=False,rounds=24,parent=None,*,smoke=False,a100_pipeline=False,
-           smoke_pipeline=False,interval=10,
+           smoke_pipeline=False,interval=COOLDOWN,
            experiment_v2=False,baseline=DEFAULT_BASELINE,fresh_test_offset=1000,
            fresh_test_size=128,duplicate_ratio=0.35,decoy_ratio=0.10,
            time_weight=TIME_PENALTY_V1,seed=217):
@@ -224,7 +246,9 @@ def launch(start=False,rounds=24,parent=None,*,smoke=False,a100_pipeline=False,
     if a100_pipeline:
         name,gpu = cli.acquire(0,interval,gpus=("A100",),per_attempt=True)
     else:
-        name,gpu = cli.acquire(rounds,interval,gpus=("A100","L4"),per_attempt=True)
+        order = available_gpus()
+        print(" -> ".join(order), f"with {interval}s between requests", flush=True)
+        name,gpu = cli.acquire(rounds,interval,gpus=order,per_attempt=True)
     folder = HERE/"output"/name
     try:
         folder.mkdir(parents=True)
@@ -289,7 +313,7 @@ def run_phase(name,gpu,folder,files,digest):
                       flush=True)
             raise RuntimeError("Incomplete or mismatched result")
         names = archive.namelist()
-        for filename in ("metrics.json","trajectories.jsonl","replay.json",
+        for filename in ("metrics.json","gpu.csv","trajectories.jsonl","replay.json",
                          "replay_strata.json","experiment.json","baseline_comparison.json",
                          "shadow_workflows.json",
                          "manifest.json","desk_eval.py","eval.jsonl","desk_score.py"):
