@@ -151,7 +151,7 @@ def unavailable(message):
         return False
     return bool(re.search(r"service unavailable|bad gateway|gateway time.?out|allocation refused \(precondition failed\)|"
                           r"no (?:available )?(?:accelerators?|gpus?|resources?|runtimes?)|"
-                          r"(?:gpu|accelerator|capacity|resources?|runtime|h100|a100).{0,70}"
+                          r"(?:gpu|accelerator|capacity|resources?|runtime|h100|a100|l4|t4).{0,70}"
                           r"(?:not (?:currently )?available|unavailable|exhausted|out of stock)|"
                           r"insufficient (?:capacity|resources)|out of capacity",message,re.I))
 
@@ -182,12 +182,17 @@ def reconcile_timeout(name,gpu,interval):
     print(f"{gpu} timeout cleared. Trying the next accelerator.",flush=True)
 
 
-def acquire(rounds,interval):
+def acquire(rounds,interval,*,gpus=None,per_attempt=False):
+    gpus = gpus or GPUS
     denied = set()
+    attempted = False
     for i in range(1,rounds+1) if rounds else count(1):
-        for gpu in GPUS:
+        for gpu in gpus:
             if gpu in denied:
                 continue
+            if per_attempt and attempted:
+                time.sleep(interval)
+            attempted = True
             name = "aakash-"+gpu.lower()+"-"+secrets.token_hex(5)
             print(f"Round {i}{f'/{rounds}' if rounds else ''} · requesting {gpu} · {name}",flush=True)
             try:
@@ -214,12 +219,12 @@ def acquire(rounds,interval):
                 # A timeout or interrupt can happen after allocation, before CLI success.
                 stop(name)
                 raise
-        if len(denied)==len(GPUS):
+        if len(denied)==len(gpus):
             raise RuntimeError("Colab denied access to all accelerator types.")
-        if not rounds or i<rounds:
+        if not per_attempt and (not rounds or i<rounds):
             print("Waiting",interval,"seconds. Ctrl+C cancels.",flush=True)
             time.sleep(interval)
-    raise RuntimeError(f"No {', '.join(GPUS)} available within the requested rounds.")
+    raise RuntimeError(f"No {', '.join(gpus)} available within the requested rounds.")
 
 
 def retrieve(name,folder):
