@@ -24,7 +24,7 @@ Six [Mistral 5 Flash](https://docs.mistral.ai/models/mistral-5-flash) calls gene
 .\.venv\Scripts\python.exe -X utf8 -u -m training.desk_colab --start
 ```
 
-The first command runs preflight only. The second requests a paid runtime. It prefers A100 80 GB, A100 40 GB, then L4 for up to 24 rounds with 15 minutes between requests. When Colab exposes only A100, it accepts either capacity before falling back to L4. It stops on auth or billing errors and releases the assigned session on exit. The kernel also has a 3-hour 15-minute release watchdog. Keep the host running for checkpoint downloads and final collection.
+The first command runs preflight only. The second requests a paid runtime. It prefers A100 80 GB, A100 40 GB, then L4 for up to 24 rounds with 15 minutes between rounds. When Colab exposes only A100, it accepts either capacity before falling back to L4. It stops on auth or billing errors and releases the assigned session on exit. The kernel also has a 3-hour 15-minute release watchdog. Keep the host running for checkpoint downloads and final collection.
 
 Artifacts live in `training/output/<session>/`. The launcher uploads an explicit source and data bundle without API keys or desktop data. It periodically checks and copies `checkpoint.zip`. The final `output.zip` contains adapters, evaluation metrics, training logs, replay seeds and synthetic trajectories. To continue a reward-stage checkpoint in a new round, add `--parent <session>`. The next round initializes from the reward adapter and hard seeds, resets the optimizer and baseline, skips supervised warm-up and evaluates the starting policy again. It never trains on live user activity or automatically deploys a checkpoint.
 

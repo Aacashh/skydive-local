@@ -12,7 +12,7 @@ echo.
 echo Preflight passed (0 GPU credits spent).
 echo.
 echo The controlled GPU run will:
-echo   1. Try A100 80/40 GB then L4 (15 minutes between requests)
+echo   1. Try A100 80/40 GB then L4 (15 minutes between rounds)
 echo   2. Run a 16-step Reward v1 + Stratified Replay smoke consistency gate
 echo   3. Train 256 ambiguity-curriculum warm updates + 192 Reward v1 updates
 echo   4. Compare paired dev (0..63) results against saved baseline aakash-a100-350e626ccc

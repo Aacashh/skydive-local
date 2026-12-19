@@ -46,11 +46,19 @@ class PipelineTests(unittest.TestCase):
         refusal = CompletedProcess([], 1, "", "503 Service Unavailable")
         with patch.object(host.cli, "call", side_effect=[refusal]*3+[CompletedProcess([], 0)]) as call, \
              patch.object(host.cli.time, "sleep") as sleep:
-            name, gpu = host.cli.acquire(2, host.COOLDOWN, gpus=order, per_attempt=True)
+            name, gpu = host.cli.acquire(2, host.COOLDOWN, gpus=order, per_attempt=False)
         self.assertEqual(gpu, "A100")
         self.assertTrue(name.startswith("aakash-a100-"))
         self.assertEqual([c.args[-1] for c in call.call_args_list], [*order, order[0]])
-        self.assertEqual([c.args for c in sleep.call_args_list], [(900,)]*3)
+        self.assertEqual([c.args for c in sleep.call_args_list], [(900,)])
+
+    def test_immediate_l4_fallback(self):
+        refusal = CompletedProcess([], 1, "", "503 Service Unavailable")
+        with patch.object(host.cli, "call", side_effect=[refusal, CompletedProcess([], 0)]), \
+             patch.object(host.cli.time, "sleep") as sleep:
+            _, gpu = host.cli.acquire(2, host.COOLDOWN, gpus=("A100", "L4"), per_attempt=False)
+        self.assertEqual(gpu, "L4")
+        sleep.assert_not_called()
 
     def test_l4_smoke_before_full(self):
         update = dict(stage="reward", consistency=dict(checked=8, max_divergence=0.001))
@@ -59,7 +67,7 @@ class PipelineTests(unittest.TestCase):
              patch.object(host.cli, "acquire", return_value=("session", "L4")) as acquire, \
              patch.object(host.cli, "stop") as stop, patch.object(host, "run_phase", return_value=report) as phase:
             host.launch(start=True, smoke_pipeline=True)
-        acquire.assert_called_once_with(24, 900, gpus=("A100", "L4"), per_attempt=True)
+        acquire.assert_called_once_with(24, 900, gpus=("A100", "L4"), per_attempt=False)
         self.assertEqual([c.args[:2] for c in phase.call_args_list], [("session", "L4")]*2)
         self.assertEqual(["smoke.flag" in c.args[3] for c in phase.call_args_list], [True, False])
         stop.assert_called_once_with("session")

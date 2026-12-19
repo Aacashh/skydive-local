@@ -244,11 +244,11 @@ def launch(start=False,rounds=24,parent=None,*,smoke=False,a100_pipeline=False,
     if not start:
         return
     if a100_pipeline:
-        name,gpu = cli.acquire(0,interval,gpus=("A100",),per_attempt=True)
+        name,gpu = cli.acquire(0,interval,gpus=("A100",),per_attempt=False)
     else:
         order = available_gpus()
-        print(" -> ".join(order), f"with {interval}s between requests", flush=True)
-        name,gpu = cli.acquire(rounds,interval,gpus=order,per_attempt=True)
+        print(" -> ".join(order), f"with {interval}s between rounds", flush=True)
+        name,gpu = cli.acquire(rounds,interval,gpus=order,per_attempt=False)
     folder = HERE/"output"/name
     try:
         folder.mkdir(parents=True)

@@ -218,7 +218,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     use_smoke_pipeline = args.start and not args.smoke_only
 
     if args.start:
-        mode_desc = "A100 80/40 GB then L4, 15 min cooldown, " + (
+        mode_desc = "A100 80/40 GB then L4, 15 min between rounds, " + (
             "smoke then full" if use_smoke_pipeline else "smoke only")
         _banner(f"STAGE 2/3 · COLAB GPU TRAINING ({mode_desc.upper()})")
     else:

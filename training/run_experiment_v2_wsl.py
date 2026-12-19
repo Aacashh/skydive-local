@@ -4,7 +4,7 @@ Separate WSL version of training/run_experiment_v2.py that:
   * Runs inside WSL Ubuntu using the WSL-configured Colab CLI (~/.local/bin/colab)
     authenticated to the separate WSL account.
   * Instead of requesting A100s exclusively, alternates A100 80/40 GB -> L4 in every
-    round with a 15-minute interval between attempts, retrying indefinitely
+    round with a 15-minute interval between rounds, retrying indefinitely
     (rounds=0) until an accelerator is assigned and starts executing.
   * Runs the 16-step Reward v1 + Stratified Replay smoke consistency gate first,
     then full 256-warm + 192-reward Experiment 2 + paired dev comparison vs
@@ -84,12 +84,12 @@ def verify_wsl_colab_cli() -> dict:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", action="store_true",
-                        help="Iteratively request A100 then L4 (15 min interval, infinite rounds) "
+                        help="Iteratively request A100 then L4 (15 min between rounds, infinite rounds) "
                              "until allocated, then run smoke gate + full Experiment 2.")
     parser.add_argument("--smoke-only", action="store_true",
                         help="Run only the short 8-warm / 16-reward smoke profile.")
     parser.add_argument("--interval", type=int, default=desk_colab.COOLDOWN,
-                        help="Seconds between A100 / L4 allocation attempts (default 900).")
+                        help="Seconds between unsuccessful allocation rounds (default 900).")
     parser.add_argument("--rounds", type=int, default=0,
                         help="Allocation rounds; 0 (default) retries A100 80/40 GB -> L4 indefinitely until acquired.")
     parser.add_argument("--baseline", default=desk_colab.DEFAULT_BASELINE,
@@ -159,7 +159,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.start:
             rounds_desc = "infinite rounds" if args.rounds == 0 else f"{args.rounds} rounds"
             run_experiment_v2._banner(
-                f"WSL STAGE 2/2 · COLAB GPU HUNT (A100 80/40 GB -> L4, {args.interval}s INTERVAL, {rounds_desc.upper()})"
+                f"WSL STAGE 2/2 · COLAB GPU HUNT (A100 80/40 GB -> L4, {args.interval}s BETWEEN ROUNDS, {rounds_desc.upper()})"
             )
         else:
             print("\nRunning bundle & fresh-split preflight (dry run; pass --start to launch in WSL)...",
