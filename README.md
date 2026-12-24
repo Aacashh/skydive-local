@@ -1,17 +1,70 @@
 # AakashDive for Windows
 
+## Launch the desktop agent
+
+Run **Start AakashDive Mistral Realtime.cmd** for the Mistral API or use
+`.\.venv\Scripts\python.exe -X utf8 -m app.desktop_operator --debug --local-cua`
+for local 9B inference. The cyan pointer sits beside the Windows cursor.
+Clicks still use the physical mouse. Press **Ctrl+E** to exit.
+
+For [9B training and the stopping evaluation](training/README.md#9b-computer-use-training),
+run **Run AakashDive 9B A100.cmd**. It prepares the dataset and asks before requesting an A100.
+
+Desktop code lives in `app/`, model clients in `backends/`, and offline utilities in
+`tools/`. Run modules from the repository root, for example
+`python -m tools.navigation_eval`. Run desktop tests with
+`python -m unittest discover -s tests -t .`. Shared protocol, policy and vision files
+stay at the root because the training launchers also package them for remote workers.
+
+## Test your voice and navigation
+
+With your own recordings in `huma_eval_audio/`, double-click **Run AakashDive Voice Eval.cmd** to compare local voices. Open [the local report](runs/human-eval/review.html) to hear a clip and compare transcripts. Pause Live with F8 before playing audio. For real clicks, open [Voice practice](voice_practice.html) in your browser and follow the six prompts. [Scoring, voice selection and custom recordings](VOICE_EVAL.md)
+
 ## Windows experiment
 
-Double-click **Start AakashDive Windows.cmd**. Choose **Preview**, review the full task list and artwork, then **Run on Windows** within 90 seconds. **Ctrl+Alt+F10** stops execution. Use **Stop** to discard a pending plan. An in-flight cloud request may still finish. Stopping leaves existing changes in place.
+**Trained navigation.** Launch **Start AakashDive Live Trained.cmd** or select **Panel → Local → Trained** while paused and resume with F8. This loads the local Qwen3.5-4B wayfinding adapter. Wait for “suggestions ready” before testing model suggestions. The standard Live launcher still uses the base 9B model.
 
-Click **Speak (Voxtral)** or press **F8** in the panel to dictate a command. The app streams the selected Windows microphone to Mistral for speech detection and transcription until the end of your turn, up to 20 seconds. **Done** ends the recording early. Review or edit the transcript, then preview and approve the task as usual. Try saying “Calculate 42 times 7, then write the result in Notepad, then draw a house in Paint.”
+Direct voice commands work during loading. With a browser focused try “Refresh”, “Search YouTube for Drake” or “Go to YouTube and open a Drake’s video”. The last command opens the first matching visible watch link. Search requires one accessible YouTube search field and verifies the results URL. In WhatsApp try “Open chat with Rio”, “Open the first chat” or “Minimize WhatsApp”. “Open a chat” needs a single visible conversation. See the [replay and training notes](docs/strategy/18-live-command-replay.md).
+
+**Multi-turn workflows.** Try “Use Profile for this form”, then “Fill city in Shipping” with both named sections visible. Live can also ask local 9B for a short original draft or a drawing plan. See [Phases 4 and 5](docs/strategy/16-workflow-training.md) for supported fields, safety limits, offline evaluation and the Windows and WSL Colab training commands.
+
+**Live now warms Qwen3.5-9B in the background for [local navigation suggestions](docs/strategy/14-live-suggestions.md).** Direct commands and exact accessibility matches keep working while it loads. Try “Show my saved websites”, then name the suggested control with “Show Bookmarks”. Model suggestions do not click. The regular Windows launcher keeps its deterministic voice route. See [live navigation](docs/strategy/12-live-navigation.md) for other examples.
+
+**Live debugger.** Double-click **Start AakashDive Live.cmd** for real voice control with a floating activity window. Wait for Listening. **Ctrl+E exits globally** and **F8 pauses or resumes**. The Windows controller executes recognized commands immediately. Live defaults to Moonshine Small on CPU. Press F8, open Panel, pick a Voice and a Local policy, then press F8 again. Mistral voices upload detected audio. [Model choices and latency](docs/strategy/15-voice-switching.md). Planning starts local in this launcher. To opt into cloud planning, pause, open Panel, enable Auto and resume. Complex requests can then go to Mistral. The learned navigation policies stay offline.
+
+**Navigation training.** Run **Run AakashDive Navigation.cmd** from this folder to train locally and test in isolated, offline Chrome pages. See the [failure analysis, recipe and measured limits](docs/strategy/09-navigation.md). No Colab runtime or API access is used for training.
+
+Scroll up to inspect earlier turns. Latest returns to live output. Clear removes the visible history. The latest 500 entries are visible. Full session logs, including transcripts and potentially private text, are saved under runs/live-logs. Clear does not delete them. Closing the activity window hides it while control continues. Restore it with Activity in the main panel. The exit button and Ctrl+E stop the app but cannot reverse dispatched input.
+
+Double-click **Start AakashDive Windows.cmd**. The panel starts listening immediately. **Ctrl+E** globally stops and exits. **F8** pauses or resumes, including when another window has focus. Stop pauses too. The panel requires both global keys. Input already dispatched and cloud requests already sent cannot be recalled.
+
+**Voice runs automatically without approval or a wake word.** Nearby voices or playback can trigger real edits or close a window. Capture continues while commands are decoded and executed. Pause with F8 when you are not giving commands. Say “stop listening” to pause by voice. A turn ends after about 510 ms of quiet. Four pending transcripts can wait for the current action. Turns expire after 15 seconds in the queue. After a failure, stale commands are skipped and list fragments can remain in memory. “Actually, open Brave instead” cancels outstanding steps when recognized. Completed edits remain.
+
+**Conversational lists in Live and Windows voice mode.** Focus a blank native multiline Edit or RichEdit control that exposes UI Automation text ranges. Say “Start a list of ingredients for me, starting with wheat, flour.” Wait for the activity window to show the verified count. Then try “Sugar”, “Actually, brown sugar”, “Another brown sugar” and “Done”. A numbered list works too. Commas and “and” separate items. Check the proposed split in Activity. Short phrases can be taken as items while a list is active, including nearby speech.
+
+Say “Pause list” to keep listening for other commands. “Resume list” checks the original editor and draft. A new task, focus change during a follow-up, or a gap over 45 seconds before the next item can suspend collection. If setup found no editor, focus a blank one and explicitly resume. After an uncertain write, check the text before resuming. One resume reconciles the pending operation and a second may be needed for later draft items. “Never mind” withdraws pending list changes and leaves completed edits in place. “Done” ends the active list and releases any unverified draft. Up to eight paused lists live in memory until the panel exits. Browser fields, spreadsheet cells, typed previews and combined launch-and-list commands do not start conversational collection.
+
+**Speech provider.** Both Windows launchers use local voice detection. With MISTRAL_API_KEY or MISTRAL_KEY configured they stream detected speech, including nearby voices and a short lead-in, to Voxtral Mini Transcribe Realtime 3 as you speak. This can cost credits even for interrupted turns. Only final transcripts can trigger commands. Without a key the default is Whisper Small. Pause with F8, uncheck **Voxtral Realtime 3** and resume for local transcription. The Auto option controls planning separately. To type a task, pause first and use Preview and Run on Windows.
+
+* Try “Go to x.com” for an HTTPS hostname in the default browser. A launch alone is logged as unknown. Use “Open link Help”, “Open item Budget”, “Open tab Projects” or “Open Mira’s chat” in focused WhatsApp. These need a unique visible accessible control. Arbitrary contacts cannot be recovered from garbled speech.
+* “Never mind” during an utterance suppresses non-dictation commands. As a separate follow-up within 12 seconds it can restore a verified single selection if the UI Automation provider supports it and the window, focus and last input are unchanged. During an active command it stops work. Restoring a selection does not guarantee the app closed a detail pane. A hard stop never dispatches an undo.
+* Try “Draw me a picture of a flower.” “Draw me something” defaults to a flower. Auto can provide custom geometry.
+
+* Try “Um, open Notepad, then open a new tab and make a list of bread, apples and tea.” Follow with “Add milk to that list.” The controller checks the focused process, tab count and Notepad text. Fresh lists need a blank editor. Appending moves to the end. If an edit cannot be verified, inspect the result before trying again.
+* “Open my browser” uses the single recognized browser shortcut pinned in the Windows taskbar folder. Name the browser if multiple pins match. “Close the window” requests a normal close on the captured foreground window. The panel skips itself. Save prompts are left to you.
+* Try “Switch to Notepad then type hello”, “Press Control plus A”, “Click File” or “Scroll down”. Dictation after “type” is literal through the end of the turn. Click uses a unique visible accessible name with up to two rechecks. Click and scroll move the real pointer. Generic input dispatch cannot prove app-specific outcomes. Typing requires a non-password editor. Use a unique title to switch windows.
+* Direct workflows support up to 12 operations. Auto can ask Flash to normalize unfamiliar Notepad, tab and browser requests. Window titles, controls and screenshots stay local. See [the desktop practice recipe](training/DESK.md) for training, evaluation and deployment limits.
+* Setup on another PC requires a cached Systran faster-whisper-small model. Run `.venv\Scripts\python.exe -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"` once with network access. Runtime uses local files only and tries CUDA before CPU.
+
+* For a verified workflow try “Calculate 42 times 7, then write the result in Notepad, then draw a house in Paint.”
 
 Try `Calculate 42 * 7 then note Total = {result} then draw a house and a tree in Paint`. Use English Windows 11 with standard Calculator, modern Notepad and Paint. Run as a normal user on an unlocked desktop. Keep the active app focused and avoid typing during execution.
 
+* Cyan brackets and a **DIVE** badge mark the Windows pointer during direct actions and physical mouse control. The marker is click-through and leaves your system cursor settings intact.
 * **Separate Dive cursor** indicates the target while UI Automation invokes Calculator controls and focuses a fresh Notepad editor. Notepad uses verified keyboard input. Drawing runs in a separate 640 × 400 window, writes a new PNG under `runs/windows`, checks the saved pixels and opens it in Paint. This mode does not require physical mouse motion. Uncheck the option for physical clicks and freehand Paint strokes. In physical mode pointer movement during input stops execution.
-* **Auto** starts enabled when a Mistral key is configured. Short supported commands stay local. For complex tasks, Preview can send the full typed request to `mistral-5-flash`, including any note text in that request. Custom art can require a separate drawing request. Calls can cost credits. No screenshots, app observations or earlier task history are included. Uncheck Auto for local-only use.
+* **Auto** starts enabled when a Mistral key is configured. Short supported commands stay local. For complex tasks, planning can send the full typed request to `mistral-5-flash`, including any note text in that request. Custom art can require a separate drawing request. Calls can cost credits. No screenshots, app observations or earlier task history are included. Uncheck Auto for local-only use.
 * **GUI-Owl v3** optionally checks candidate button crops on the local GPU. It uses the reward adapter in `training/output/aakash-l4-12a21918f9` and the pinned base in `training/output/owl-base`. A disagreement stops the task. Independent drawing bypasses native Paint buttons. The first run can take around two minutes to load the model. Loaded weights are reused for up to three minutes between runs, and visual decisions are cleared after each run.
-* Each task has at most six steps. Calculator supports two whole numbers with +, - or *. A one-line draft can reference the latest verified calculation in **this run** using `{result}`. Preview changes, expiry and terminal events clear the plan. The panel clears the request on success. Windows applications, starter documents and PNGs can retain data after the task ends. Use Save in Notepad to keep edits.
+* Calculator, note and Paint workflows have at most six steps. Calculator supports two whole numbers with +, - or *. A one-line draft can reference the latest verified calculation in **this run** using `{result}`. Preview changes, expiry and terminal events clear the plan. The panel clears the request on success. Windows applications, starter documents and PNGs can retain data after the task ends. Use Save in Notepad to keep edits.
 
 [Workflow results and inference checks](docs/results/windows/workflows-v3.md) · [Training recipe](docs/results/windows/dataset-v2.md) · [Physical Paint example](docs/results/windows/paint.png)
 
@@ -24,7 +77,7 @@ Double-click **Start AakashDive.cmd** to open a dedicated Chrome or Edge window.
 3. Set shipping city to Pune then set its PIN to 411001
 4. Do the same for billing then add task Verify the parcel then note Call tomorrow
 
-The teal pointer follows the browser mouse. Drawing uses mouse-down, sampled movement and release. Address, task and note changes click the owned field before the operator updates it and checks the result. This launcher stays inside its own browser workspace. [Mouse demo](docs/results/operator/mouse-demo.gif) · [Training and evaluation](docs/results/operator/README.md)
+The cyan arrow and DIVE badge follow the browser mouse during execution. Drawing uses mouse-down, sampled movement and release. Address, task and note changes click the owned field before the operator updates it and checks the result. This launcher stays inside its own browser workspace. [Mouse demo](docs/results/operator/mouse-demo.gif) · [Training and evaluation](docs/results/operator/README.md)
 
 **Watch progress.** Toggle **Task sheet** to show or hide a compact summary by workspace. Try “Set city to Pune” to see the [clarification bubble](docs/results/operator/clarification.png). Pick an address and check the new preview. If a target moves, AakashDive checks for a completed edit before retrying up to twice. An unexpected draft change stops the session.
 
@@ -43,12 +96,12 @@ The teal pointer follows the browser mouse. Drawing uses mouse-down, sampled mov
 ```powershell
 uv venv --python 3.13
 uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
-.\.venv\Scripts\python.exe -B prepare_assets.py
+.\.venv\Scripts\python.exe -B -m tools.prepare_assets
 ```
 
 ## Compact address-only fallback
 
-Run `python -B skydive.py` for the compact Tk app. The draft opens with sample addresses. Choose **Edit** on a field, type over the selected value and press Enter. Check the preview before confirming. **Undo last edit** previews one reversal and also needs confirmation.
+Run `python -B -m app.skydive` for the compact Tk app. The draft opens with sample addresses. Choose **Edit** on a field, type over the selected value and press Enter. Check the preview before confirming. **Undo last edit** previews one reversal and also needs confirmation.
 
 **Speech is experimental.** Local speech recognized 6 of 22 valid edits on a broader clean synthetic replay and proposed three wrong values. Check names and digits closely. [Product review, evidence and release gaps](docs/results/voice-dev/README.md) · [New training data and reward experiment](docs/results/contrast-v1/README.md)
 
@@ -58,7 +111,7 @@ Local speech is the default. Mistral is optional. Neither path needs a GPU or Ol
 2. Click **Speak**, wait for **Listening**, and say “Please change my shipping city to New Delhi.” First use may take several seconds to load. Click **Done** or wait for the ten-second limit. Local partials are display-only. Correct a misheard value with **Edit** or change the transcript and press Enter.
 3. Check both values and click **Confirm edit** within ten seconds. Try “Set billing PIN code to 110001” or “Replace New Delhi with York in the shipping city.” Use one field per turn. The English grammar accepts city names up to four parts and five or six postal digits. You can say “oh” for zero or “double” or “triple” before a single digit. It checks format only.
 
-**Mistral setup.** Select Mistral and click **API key…** to enter your own masked session key. Blank restores the configured default. For reuse, set MISTRAL_API_KEY or MISTRAL_KEY in the process environment or a private .env file beside skydive.py. A parent-folder .env is also supported. The app checks process, project, then parent. Restart after file changes. Never commit or share keys.
+**Mistral setup.** Select Mistral and click **API key…** to enter your own masked session key. Blank restores the configured default. For reuse, set MISTRAL_API_KEY or MISTRAL_KEY in the process environment or a private .env file in the repository root. A parent-folder .env is also supported. The app checks process, project, then parent. Restart after file changes. Never commit or share keys.
 
 In Mistral mode, Speak sends the recorded clip to api.mistral.ai over HTTPS after recording finishes. API charges may apply. The request includes the English language setting and voxtral-mini-latest. Draft fields and typed text stay local. The application keeps audio in memory. Cancel before recording ends to discard the clip. After transmission starts, Cancel ignores the result and cannot recall the upload. Service failures leave the draft unchanged. Select Local manually to switch back.
 
@@ -80,9 +133,9 @@ Use an interactive Windows desktop. The three checks below use prewritten text, 
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 -B -m unittest discover -v
-.\.venv\Scripts\python.exe -X utf8 -B form_demo.py safety
-.\.venv\Scripts\python.exe -X utf8 -B form_demo.py interrupt
-.\.venv\Scripts\python.exe -X utf8 -B form_demo.py draft --cases 4
+.\.venv\Scripts\python.exe -X utf8 -B -m tools.form_demo safety
+.\.venv\Scripts\python.exe -X utf8 -B -m tools.form_demo interrupt
+.\.venv\Scripts\python.exe -X utf8 -B -m tools.form_demo draft --cases 4
 ```
 
 **Stop with Ctrl+Alt+F10**, the red Stop button, Escape in the form or window close. A stopped test must be restarted. The safety check sends a message to its own registered hotkey thread and attempts a stale write. The interrupt check invokes Stop while Qwen has an outstanding request. The draft check asks Qwen to locate each row, moves the fields after the first edit, corrects the delivery address and verifies the final values. Submit stays disabled. Check the per-run JSON in `runs/form-*/result.json`. A deliberately interrupted draft exits unsuccessfully.
@@ -94,9 +147,9 @@ The form uses fixed synthetic instructions and approved values. There is no poin
 The Python environment, speech assets and synthetic benchmark clips are already provisioned here. Run the commands from this directory using PowerShell on your interactive desktop. Replace the example title with the exact title of the open window you want the model to inspect. With no text or WAV argument, press Enter to record a four-second question. Press Ctrl+C to exit.
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 -B live.py --window 'Exact window title'
-.\.venv\Scripts\python.exe -X utf8 -B live.py --window 'Exact window title' --text 'What is selected?'
-.\.venv\Scripts\python.exe -X utf8 -B benchmark.py --trials 12
+.\.venv\Scripts\python.exe -X utf8 -B -m app.live --window 'Exact window title'
+.\.venv\Scripts\python.exe -X utf8 -B -m app.live --window 'Exact window title' --text 'What is selected?'
+.\.venv\Scripts\python.exe -X utf8 -B -m tools.benchmark --trials 12
 ```
 
 Use `--size 384` or `--crop LEFT TOP RIGHT BOTTOM` to reduce what goes to the model. The default is the complete selected window downscaled to at most 640 px on its long edge. A minimized, ambiguous or unusable window produces an error. Hardware-accelerated, protected or remotely rendered content can fail with this Win32 capture backend. Test those applications before relying on it. [Pillow window capture](https://pillow.readthedocs.io/en/stable/reference/ImageGrab.html)
@@ -109,7 +162,7 @@ Use 64-bit Python 3.13 with Tk, uv, a CUDA-capable Ollama install and a recent N
 $env:UV_CACHE_DIR = Join-Path $PWD '.uv-cache'
 uv venv --python 3.13
 uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
-.\.venv\Scripts\python.exe -X utf8 -B prepare_assets.py
+.\.venv\Scripts\python.exe -X utf8 -B -m tools.prepare_assets
 .\make_fixtures.ps1
 ```
 

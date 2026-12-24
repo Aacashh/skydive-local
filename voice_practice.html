@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AakashDive · Voice practice</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f4;color:#163733;font:17px/1.55 system-ui}
+main{max-width:840px;margin:5vh auto;padding:0 24px}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #bdcfca;padding-bottom:18px}
+small{font-weight:650;letter-spacing:.1em;text-transform:uppercase}
+section{margin:24px 0;background:white;padding:28px;border-radius:16px;border:1px solid #d8e1de}
+h1{font-size:clamp(24px,4vw,36px);line-height:1.25;margin:8px 0 24px}
+button,a{display:inline-block;font:inherit;font-weight:600;padding:11px 18px;border-radius:9px;cursor:pointer}
+button{color:white;background:#08695e;border:1px solid #08695e}
+a{color:#075c56;background:#e5f5f0}
+nav>*{flex:1;text-align:center;min-width:140px}
+:is(button,a):hover{filter:brightness(.92)}
+footer button{background:transparent;color:#26544e;font-size:15px;padding:6px 12px}
+#view{padding:14px 0;border-bottom:1px solid #d8e1de;margin-bottom:16px;font-weight:600}
+p,ol{color:#47645f;font-size:15px}li{margin:6px 0}
+</style>
+<main>
+<header><small>AakashDive &nbsp; / &nbsp; Voice practice</small><strong id="score"></strong></header>
+<p>Focus this window with Live listening. Say the prompt once, then wait for the result. If nothing happens, mark a miss. The page counts manual clicks too.</p>
+<section>
+<small id="step"></small>
+<h1 id="prompt"></h1>
+<nav aria-label="Practice controls">
+<button>Coral</button><button>Indigo</button><button>Amber</button>
+</nav>
+<div id="view">Current page · Home</div>
+<nav aria-label="Destinations">
+<a href="#Harbor">Harbor</a><a href="#Orchard">Orchard</a><a href="#Summit">Summit</a>
+</nav>
+</section>
+<footer><button id="miss">Mark a miss</button><button id="reset">Start over</button></footer>
+<ol aria-live="polite" id="results"></ol>
+<p>This page stays local and has no microphone access. Live can still control other windows. Pause it with F8 when finished.</p>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+const tasks = [
+ ["Click on the Indigo button","Indigo"],
+ ["Go to Harbor","Harbor"],
+ ["Click Amber","Amber"],
+ ["Open the link Summit","Summit"],
+ ["Click the Coral button","Coral"],
+ ["Go to Orchard","Orchard"]
+]
+let index=0, hits=0
+function render(){
+ const done=index===tasks.length
+ byId("score").textContent=hits+" / "+tasks.length+" correct"
+ byId("step").textContent=done?"Finished":"Say aloud · "+(index+1)+" of "+tasks.length
+ byId("prompt").textContent=done?"Practice complete":"“"+tasks[index][0]+"”"
+ byId("miss").disabled=done
+ byId("view").textContent="Current page · "+(location.hash.slice(1)||"Home")
+}
+function record(actual){
+ if(index>=tasks.length)return
+ const [prompt,wanted]=tasks[index++]
+ const ok=actual===wanted
+ if(ok)hits++
+ const line=document.createElement("li")
+ line.textContent=(ok?"Pass":"Miss")+" · "+prompt+" → "+actual
+ byId("results").append(line)
+ render()
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>record(b.textContent))
+document.querySelectorAll("nav a").forEach(a=>a.onclick=event=>{
+ event.preventDefault()
+ location.hash=a.hash
+ record(location.hash.slice(1))
+})
+window.onhashchange=render
+byId("miss").onclick=()=>record("No action")
+byId("reset").onclick=()=>{
+ index=hits=0
+ location.hash=""
+ byId("results").replaceChildren()
+ render()
+}
+location.hash=""
+render()
+</script>
+</html>

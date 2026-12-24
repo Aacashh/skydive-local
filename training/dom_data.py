@@ -126,6 +126,49 @@ def build(page, folder, features=False):
         print(split, len(records), Counter(r["answer"] for r in records))
 
 
+# ---------------------------------------------------------------------------
+# Variable candidate counts (Phase 4). The four-choice path above is unchanged;
+# these helpers adapt prompt() and relations() to any number of candidates.
+# ---------------------------------------------------------------------------
+
+def candidate_ids(count):
+    """Snapshot-local IDs for a variable number of candidates: A..Z, AA..AZ, BA...."""
+    ids = []
+    for i in range(count):
+        n, label = i + 1, ""
+        while n:
+            n, r = divmod(n - 1, 26)
+            label = chr(65 + r) + label
+        ids.append(label)
+    return tuple(ids)
+
+
+def variable_prompt(app, controls, previous, command):
+    """prompt() adapted to a variable candidate count (IDs from candidate_ids)."""
+    nodes = " | ".join(f"{key} {s} / {f}" for key, (s, f) in zip(candidate_ids(len(controls)), controls))
+    return (f"App: {app}. Editable controls: {nodes}\n"
+            f"Last verified edit: {previous}\nUser: {command}\n"
+            "Which control is next? Use prior context only when referenced. "
+            "Answer with a control ID, or X for missing, duplicate, ambiguous, denied or cancelled.")
+
+
+def variable_relations(controls, previous, command):
+    """relations() adapted to a variable candidate count; same five flags each.
+
+    With exactly four controls this reproduces relations() byte for byte.
+    """
+    pairs = [list(c) for c in controls]
+    words = command.lower()
+    memory = previous.split(" / ")
+    tags = []
+    for key, (section, field) in zip(candidate_ids(len(pairs)), pairs):
+        flags = [section.lower() in words, field.lower() in words,
+                 section in memory, field in memory, pairs.count([section, field]) > 1]
+        tags.append(key + " " + " ".join(str(int(b)) for b in flags))
+    return ("\nFlags: requested section, requested field, previous section, previous field, "
+            "duplicate.\n" + "\n".join(tags))
+
+
 if __name__ == "__main__":
     import sys
     from playwright.sync_api import sync_playwright

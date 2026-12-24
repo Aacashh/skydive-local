@@ -3,7 +3,7 @@ from http.client import HTTPSConnection
 import json
 from pathlib import Path
 import time
-from mistral_voice import configured_key
+from app.mistral_voice import configured_key
 
 OUT = Path(__file__).with_name("turns.json")
 INTENTS = {

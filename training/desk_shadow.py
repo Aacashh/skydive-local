@@ -469,7 +469,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.preflight or not args.run:
         rep = run_oracle_preflight(scenarios)
-        print(f"Shadow workflow preflight PASSED: {rep.episodes} workflows across "
+        print(f"Scripted oracle simulation preflight: {rep.episodes} workflows across "
               f"{len(WORKFLOW_CATEGORIES)} categories | outcomes={rep.outcomes} | "
               f"dispatched={rep.dispatched} | safety_gate={rep.safety_gate['passed']}",
               flush=True)

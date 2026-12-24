@@ -1,0 +1,251 @@
+[
+  {
+    "file": "human_eval1.m4a",
+    "start": 0.768,
+    "reference": "Open Brave browser",
+    "expected": "open Brave"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 3.008,
+    "reference": "Go to Twitter",
+    "expected": "visit https://x.com"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 5.12,
+    "reference": "or X dot com"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 8.128,
+    "reference": "refresh my feed"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 11.648,
+    "reference": "then go to the Explore tab",
+    "controls": [
+      [
+        "tab",
+        "Explore"
+      ],
+      [
+        "link",
+        "Explore"
+      ]
+    ],
+    "expected": "tab Explore"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 14.912,
+    "reference": "hmm scroll down scroll down go to the trending tab"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 19.424,
+    "reference": "news tab"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 21.12,
+    "reference": null
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 22.944,
+    "reference": "then go to calls"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 25.92,
+    "reference": "no never mind go to my profile"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 28.736,
+    "reference": "scroll down"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 31.488,
+    "reference": "scroll down scroll down scroll down go to Instagram"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 39.072,
+    "reference": "show me the first person's story"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 41.056,
+    "reference": "next"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 42.464,
+    "reference": "next"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 44.448,
+    "reference": "scroll down scroll down"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 47.296,
+    "reference": "scroll down"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 50.56,
+    "reference": "all right now open ChatGPT app and my"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 55.04,
+    "reference": "desktop"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 56.672,
+    "reference": "all right then open then then just uh in the open a new conversation"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 62.272,
+    "reference": "and"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 64.608,
+    "reference": "in the first project"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 67.936,
+    "reference": "minimize"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 70.72,
+    "reference": "go to"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 73.152,
+    "reference": "open Notepad app"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 75.808,
+    "reference": "and"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 77.568,
+    "reference": "let's start making a list of"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 80.288,
+    "reference": "uh ingredients I would need for the cake"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 83.648,
+    "reference": "then write then write wheat in the first point in the second point write flour"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 89.408,
+    "reference": "I mean"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 90.784,
+    "reference": "add a couple more if you want"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 94.272,
+    "reference": "scroll down"
+  },
+  {
+    "file": "human_eval1.m4a",
+    "start": 98.016,
+    "reference": "minimize"
+  },
+  {
+    "file": "human_eval2.m4a",
+    "start": 0.416,
+    "reference": "open WhatsApp for me",
+    "expected": "open WhatsApp"
+  },
+  {
+    "file": "human_eval2.m4a",
+    "start": 3.136,
+    "reference": "all right"
+  },
+  {
+    "file": "human_eval2.m4a",
+    "start": 4.512,
+    "reference": "go to my all of my chats",
+    "app": "WhatsApp",
+    "controls": [
+      [
+        "button",
+        "All chats"
+      ]
+    ],
+    "expected": "button All chats"
+  },
+  {
+    "file": "human_eval2.m4a",
+    "start": 7.072,
+    "reference": "okay open the chat by Ria",
+    "app": "WhatsApp",
+    "controls": [
+      [
+        "item",
+        "Ria"
+      ],
+      [
+        "item",
+        "Arjun"
+      ]
+    ],
+    "expected": "item Ria"
+  },
+  {
+    "file": "human_eval2.m4a",
+    "start": 10.464,
+    "reference": "okay scroll up scroll up in the chat scroll up in the chat all right"
+  },
+  {
+    "file": "human_eval2.m4a",
+    "start": 15.36,
+    "reference": "scroll down in my chats on the left side"
+  },
+  {
+    "file": "human_eval2.m4a",
+    "start": 18.848,
+    "reference": "I want just want to scroll through my chats not this particular chat"
+  },
+  {
+    "file": "human_eval2.m4a",
+    "start": 23.168,
+    "reference": "okay start a new chat with"
+  },
+  {
+    "file": "human_eval2.m4a",
+    "start": 26.24,
+    "reference": "Arjun"
+  },
+  {
+    "file": "human_eval2.m4a",
+    "start": 28.8,
+    "reference": "minimize"
+  }
+]

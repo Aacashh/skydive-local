@@ -24,7 +24,7 @@ def compare(folder):
         for _ in range(180):
             if psutil.virtual_memory().available>=1150*2**20: break
             time.sleep(5)
-        task=subprocess.run([sys.executable,"-X","utf8","-B","form_demo.py","draft","--cases","4"],
+        task=subprocess.run([sys.executable,"-X","utf8","-B","-m","tools.form_demo","draft","--cases","4"],
                             env=dict(os.environ,OLLAMA_MODELS=str(models)),stdout=subprocess.PIPE,
                             text=True,encoding="utf8",timeout=600)
         print(task.stdout,flush=True)

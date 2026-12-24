@@ -9,12 +9,12 @@ from unittest.mock import patch
 
 import psutil
 
-from benchmark import Telemetry
+from tools.benchmark import Telemetry
 from form_policy import LABELS, Gate, SCHEMA, parse_output, prompt, unique_target
-from pipeline import LocalQwen, ROOT, encode_image
+from app.pipeline import LocalQwen, ROOT, encode_image
 from training.scenarios import cases
 from training.scores import summarize
-from windows_guard import EmergencyKey
+from app.windows_guard import EmergencyKey
 
 MODELS = ROOT / "training/output/local-models"
 RESULTS = ROOT / "docs/results"

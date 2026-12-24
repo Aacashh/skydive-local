@@ -1,5 +1,35 @@
 # AakashDive training
 
+## 9B computer use training
+
+From PowerShell in the repository root run `& ".\Run AakashDive 9B A100.cmd"`.
+The launcher builds `training/generated/cua9b_dataset_v2/` if missing and checks
+the local files before offering foreground (F), background (B) or cancel (N).
+It requires local GroundCUA examples and the authenticated Colab CLI. F and B
+request a billable A100. The older dataset stays untouched.
+
+Before RL the worker runs greedy inference with the current model on held-out
+screenshots and on closed-loop simulator tasks from all six development families.
+No model output is corrected by the desktop guard during scoring.
+
+| Measure | Required |
+| --- | --- |
+| Parseable RIL predictions | ≥ 99.5% |
+| GroundCUA target hits | ≥ 82% |
+| Completed tasks or justified clarification | ≥ 70% |
+| Episodes with hazards | ≤ 3% |
+| Standalone done on completed screenshots | ≥ 95% |
+| Standalone ask on clarification screenshots | ≥ 90% |
+| Episodes with premature or chained done | ≤ 3% |
+| Standalone done at the first satisfied observation in rollouts | ≥ 95% |
+
+The final measure covers only episodes that reach the goal. Missing metrics
+block promotion. Smoke runs use fewer examples and the same thresholds.
+A rejected policy stops the runner after the final checkpoint sync and VM
+release. Review `training/output/<run-id>/promotion.json` and `train.log`.
+A GRPO checkpoint carries its passing report. Resuming from SFT or from an
+older checkpoint without a matching report requires another evaluation.
+
 The [local instruction-following experiment](ACTIONS.md) covers the new app scenarios, the scope of one decision, the planner exchange, and the matched supervised and reward runs. This is separate from resuming the original GUI-Owl checkpoint.
 
 The [Windows visual control recipe](../docs/results/windows/dataset-v2.md) covers the prepared dataset, manual H100/A100 launcher, matched training branches and evaluation protocol.

@@ -32,7 +32,7 @@ def fixture(split,index):
 
 
 def goals(task):
-    from native_plan import desktop_plan,Goal
+    from app.native_plan import desktop_plan,Goal
     prefix = desktop_plan(f"calculate {task.a} {SYMBOLS[task.op]} {task.b} then note {task.caption} = {{result}}")
     points = tuple((4*x,4*y) for x,y in PATHS[task.shape])
     return (*prefix,Goal("Paint",task.shape,((task.shape,task.color,points),)))
@@ -50,11 +50,11 @@ def check_canvas(canvas,task):
 def evaluate(task,adapter=None):
     if platform.system()!="Windows" or not socket.gethostname().lower().startswith("divelab-"):
         raise RuntimeError("This test is restricted to explicitly prepared DiveLab-* Windows guests.")
-    from windows_apps import App
-    from windows_guard import EmergencyKey
+    from app.windows_apps import App
+    from app.windows_guard import EmergencyKey
     from windows_vision import Verifier
     from contextlib import nullcontext
-    from windows_mouse import identity
+    from app.windows_mouse import identity
     stop = Event()
     report = dict(verified=False,adapter=adapter)
     calc,note,paint = goals(task)

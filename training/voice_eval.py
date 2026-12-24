@@ -10,8 +10,8 @@ from time import perf_counter
 
 import numpy as np
 
-from draft import Draft, START
-from pipeline import PACKET, RATE, ROOT, Speech, read_wav
+from app.draft import Draft, START
+from app.pipeline import PACKET, RATE, ROOT, Speech, read_wav
 
 CASES = Path(__file__).with_name("voice_dev.csv")
 

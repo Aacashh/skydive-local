@@ -51,14 +51,10 @@ aside>*{flex-shrink:0}
 #sheetToggle{background:#24435b;color:white;border-color:#446378;padding:6px 10px}
 #sheetToggle[aria-pressed=true]{color:#9ff1d8}
 #pointer{transform-origin:top left;overflow:visible}
-#buddy{transform-origin:22px 20px;animation:bob 1.6s ease-in-out infinite}
-#eyes{transform-origin:22px 18px;animation:blink 3.2s infinite}
-#pointer.down #buddy{animation:none;transform:scale(.91) rotate(-8deg)}
+#pointer.down .dart{fill:#fff}
 .pop{position:fixed;z-index:6;width:26px;height:26px;pointer-events:none;border:2px solid #1da389;border-radius:50%;animation:puff .5s forwards}
 @keyframes puff{to{transform:scale(2);opacity:0}}
-@keyframes blink{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.12)}}
-@keyframes bob{50%{transform:translateY(-3px) rotate(6deg)}}
-@media(prefers-reduced-motion:reduce){#buddy,#eyes,.pop{animation:none}}
+@media(prefers-reduced-motion:reduce){.pop{animation:none}}
 </style></head><body>
 <header><div class="line brand"><span>A</span><strong>AakashDive</strong></div>
 <div class="line"><span id="badge">Session memory on</span><button id="sheetToggle" aria-pressed="true">Task sheet</button><button id="stop">Stop · Esc</button></div></header>
@@ -91,10 +87,15 @@ aside>*{flex-shrink:0}
 <details><summary>Speech and planning</summary><p class="sub">Local speech is experimental. Edit the transcript before planning. Mistral modes use the configured key and may incur charges.</p><input autocomplete="off" type="password" id="key" placeholder="Optional session API key" aria-label="Session API key"></details>
 </aside></main>
 <div id="bubble" role="dialog" aria-label="Clarification" hidden><strong>One quick check</strong><p id="question"></p><div id="answers"></div></div>
-<svg id="pointer" width="42" height="42" viewBox="0 0 42 42" aria-hidden="true">
-<path d="M1 1 L22 11 L11 22 Z" stroke="white" stroke-width="2" fill="#087969"/>
-<g id="buddy"><rect x="8" y="7" width="31" height="28" rx="13" stroke="white" stroke-width="2" fill="#087969"/>
-<g id="eyes" fill="white"><ellipse cx="18" cy="18" rx="2.4" ry="3.5"/><ellipse cx="29" cy="18" rx="2.4" ry="3.5"/></g>
-<path d="M20 25 Q24 29 28 25" fill="none" stroke="#b7ffe6" stroke-width="2" stroke-linecap="round"/>
-<path d="M33 6 L35 1 M37 9 L41 6" stroke="#f4ae48" stroke-width="3" stroke-linecap="round"/></g></svg>
+<svg id="pointer" width="70" height="37" viewBox="0 0 70 37" aria-hidden="true">
+<g stroke-linejoin="round">
+  <path d="M0 0L8 25 12 13 25 8Z" stroke="white" stroke-width="5"/>
+  <path class="dart" d="M0 0L8 25 12 13 25 8Z" stroke="#091c30" stroke-width="3" fill="#43f5e1"/>
+  <path d="M4 4L12 13" stroke="#091c30" stroke-width="2"/>
+</g>
+<g id="diveTag" transform="translate(17 17)">
+  <path d="M0 5L5 0H52V14L47 19H0Z" fill="#091c30" stroke="#43f5e1"/>
+  <circle cx="8.5" cy="9.5" r="2.5" fill="#43f5e1"/>
+  <text x="31" y="13.5" text-anchor="middle" fill="white" font-family="Consolas,monospace" font-size="12" font-weight="bold">DIVE</text>
+</g></svg>
 </body></html>

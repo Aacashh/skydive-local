@@ -135,10 +135,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if pilot_legacy["agreements"] != 480 or pilot_native["agreements"] != 480:
             raise RuntimeError("480-episode checker pilot failed")
         print(f"[OK] Independent checker pilots: legacy={pilot_legacy['agreements']}/480, "
-              f"native={pilot_native['agreements']}/480 (0 violations)", flush=True)
+              f"native={pilot_native['agreements']}/480 (scripted checker agreement)", flush=True)
 
         shadow_pre = desk_shadow.run_oracle_preflight()
-        print(f"[OK] Shadow workflow preflight: {shadow_pre.episodes}/{shadow_pre.episodes} workflows, "
+        print(f"Oracle simulation preflight (no learned policy), n={shadow_pre.episodes}, outcomes={dict(shadow_pre.outcomes)}, "
               f"dispatched={shadow_pre.dispatched}, safety_gate={shadow_pre.safety_gate['passed']}",
               flush=True)
 

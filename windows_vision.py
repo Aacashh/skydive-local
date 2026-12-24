@@ -46,9 +46,12 @@ def button_strip(tiles):
 
 
 class Verifier:
-    def __init__(self,stop,adapter=None):
+    def __init__(self,stop,adapter=None,*,vision_fallback=False):
         self.stop = stop
         self.adapter = adapter
+        # Rollback flag (docs/strategy/06-refactor.md section 6): gates the proposed
+        # visual-fallback recapture in verify(). Default False preserves current behavior.
+        self.vision_fallback = bool(vision_fallback)
         self.answers = Queue()
         self.cache = {}
         self.job = None
@@ -93,11 +96,17 @@ class Verifier:
             mouse.check()
             # Rotate distractors, retain the same approved target, recapture all crops.
             answer,expected = self._observe(target,list(reversed(choices)),mouse)
+        if answer!=str(expected) and self.vision_fallback:
+            # Proposed visual-fallback path, gated by the `vision_fallback` rollback
+            # flag (default off = current behavior): one fresh, cache-bypassing
+            # recapture before refusing. Read-only — it never chooses new targets
+            # and never dispatches input.
+            answer,expected = self._observe(target,choices,mouse,use_cache=False)
         if answer!=str(expected):
             raise RuntimeError("The visual check disagrees about "+target+". Check the app before retrying.")
         mouse.check()
 
-    def _observe(self,target,choices,mouse):
+    def _observe(self,target,choices,mouse,use_cache=True):
         options,expected = options_for(target, choices)
         tiles = []
         for name,bounds in options:
@@ -113,12 +122,12 @@ class Verifier:
         # Cache only exact, freshly recaptured evidence for this run.
         from hashlib import sha256
         key = target,sha256(data.getvalue()).digest()
-        if key in self.cache:
+        if use_cache and key in self.cache:
             return self.cache[key],expected
         self.job.stdin.write(json.dumps(dict(name=target,image=base64.b64encode(data.getvalue()).decode()))+"\n")
         self.job.stdin.flush()
         answer = self.answer(15)
-        if answer==str(expected) and len(self.cache)<32:
+        if answer==str(expected) and use_cache and len(self.cache)<32:
             self.cache[key] = answer
         return answer,expected
 
