@@ -5,5 +5,5 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-".venv\Scripts\python.exe" -B -X utf8 -m app.desktop_operator
+".venv\Scripts\python.exe" -B -X utf8 -m app.desktop_operator %*
 if errorlevel 1 pause

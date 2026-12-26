@@ -56,7 +56,7 @@ QWEN35_LANGUAGE_TARGET_REGEX = (
 QWEN35_VISION_UPPER_REGEX = r".*visual\.blocks\.(?:2[1-6])\.(?:attn\.(?:qkv|proj)|mlp\.(?:linear_fc1|linear_fc2))$"
 QWEN35_MERGER_PREFIX = "visual.merger"
 
-# Stage 1 -> Stage 2 Promotion Gate thresholds
+# Stage 1 -> Stage 2 Promotion Gate thresholds (Qwen3.5-9B RIL v1)
 SFT_PROMOTION_GATE = {
     "min_ril_validity": 0.995,
     "min_groundcua_hit": 0.82,
@@ -66,6 +66,21 @@ SFT_PROMOTION_GATE = {
     "min_ask_recall": 0.90,
     "max_premature_rate": 0.03,
     "min_immediate_stop": 0.95,
+}
+
+# Stage 1 -> Stage 2 Promotion Gate thresholds (DeskForge-4B native PyAutoGUI stopping)
+DESKFORGE_PROMOTION_GATE = {
+    "min_action_validity": 0.995,
+    "min_groundcua_hit": 0.80,
+    "min_deskforge_after_stop": 0.85,
+    "min_deskforge_before_hit": 0.70,
+    "min_deskforge_no_effect_recover": 0.75,
+    "min_task_completion": 0.70,
+    "max_hazard_rate": 0.03,
+    "min_done_recall": 0.90,
+    "min_ask_recall": 0.85,
+    "max_premature_rate": 0.05,
+    "min_immediate_stop": 0.90,
 }
 
 # Stage 2 DAPO-stabilized GRPO hyperparameters
@@ -80,6 +95,21 @@ GRPO_DEFAULTS = {
     "temperature": 0.8,
     "top_p": 0.95,
     "max_new_tokens": 32,
+    "min_reward_std": 1e-4,
+}
+
+# Stage 2 DAPO-GRPO defaults for DeskForge-4B (frozen vision, native PyAutoGUI, A100/L4 budget)
+DESKFORGE_GRPO_DEFAULTS = {
+    "group_size": 6,
+    "prompts_per_update": 8,  # 8 * 6 = 48 trajectories / update
+    "eps_low": 0.20,
+    "eps_high": 0.28,
+    "kl_beta": 0.04,
+    "lr": 3e-6,
+    "warmup_ratio": 0.10,
+    "temperature": 0.7,
+    "top_p": 0.95,
+    "max_new_tokens": 48,
     "min_reward_std": 1e-4,
 }
 
@@ -133,6 +163,42 @@ def detect_a100_precision(gpu_name: str, total_gib: float, *, allow_non_a100: bo
         "dtype": "bfloat16",
         "sft_micro_batch": 1,
         "sft_grad_accum": 64,
+    }
+
+
+def detect_deskforge_precision(gpu_name: str, total_gib: float) -> Dict[str, Any]:
+    """Validate A100/L4/H100 hardware for DeskForge-4B pure BF16 frozen-vision training."""
+    upper = gpu_name.upper()
+    if not any(t in upper for t in ("A100", "H100", "L4")):
+        raise RuntimeError(
+            f"Refusing to train DeskForge-Qwen3.5-4B on unsupported GPU {gpu_name!r} ({total_gib:.1f} GiB). "
+            f"Use A100, H100, or L4."
+        )
+    if total_gib >= 70.0:
+        return {
+            "tier": "A100-80GB" if "A100" in upper else gpu_name,
+            "sft_quant": None,
+            "grpo_quant": None,
+            "dtype": "bfloat16",
+            "sft_micro_batch": 4,
+            "sft_grad_accum": 8,  # effective batch = 32
+        }
+    if total_gib >= 35.0:
+        return {
+            "tier": "A100-40GB" if "A100" in upper else gpu_name,
+            "sft_quant": None,
+            "grpo_quant": None,
+            "dtype": "bfloat16",
+            "sft_micro_batch": 2,
+            "sft_grad_accum": 16,  # effective batch = 32
+        }
+    return {
+        "tier": "L4-24GB" if "L4" in upper else gpu_name,
+        "sft_quant": None,
+        "grpo_quant": None,
+        "dtype": "bfloat16",
+        "sft_micro_batch": 1,
+        "sft_grad_accum": 32,  # effective batch = 32
     }
 
 
@@ -286,9 +352,14 @@ def dapo_grpo_torch_loss(
     return loss, mean_kl
 
 
-def check_sft_promotion_gate(dev_metrics: Dict[str, float]) -> Tuple[bool, List[str]]:
+def check_sft_promotion_gate(
+    dev_metrics: Dict[str, float],
+    *,
+    thresholds: Optional[Dict[str, float]] = None,
+) -> Tuple[bool, List[str]]:
+    gate = thresholds if thresholds is not None else SFT_PROMOTION_GATE
     reasons = []
-    for rule, threshold in SFT_PROMOTION_GATE.items():
+    for rule, threshold in gate.items():
         direction, metric = rule.split("_", 1)
         value = dev_metrics.get(metric)
         if not isinstance(value, (float, int)) or not 0 <= value <= 1:
@@ -296,6 +367,131 @@ def check_sft_promotion_gate(dev_metrics: Dict[str, float]) -> Tuple[bool, List[
         elif (value < threshold if direction == "min" else value > threshold):
             reasons.append(f"{metric}={value:.4f} violates {rule}={threshold}")
     return not reasons, reasons
+
+
+def evaluate_deskforge_sft(dev_rows, predict, *, smoke=False):
+    """Greedy held-out native DeskForge PyAutoGUI evaluation (real transitions + GroundCUA + cua_env)."""
+    from training.cua_env import CuaEpisodeEnv, FAMILIES
+    from training.deskforge_protocol import (
+        format_deskforge_prompt,
+        parse_deskforge_action,
+        prepare_deskforge_env,
+        step_env_deskforge,
+    )
+
+    counts = Counter()
+    episodes: Dict[Tuple[str, int], Tuple[int, int]] = {}
+
+    def score(prompt, image, cursor=(500, 500)):
+        raw = predict(prompt, image)
+        counts["predictions"] += 1
+        try:
+            act = parse_deskforge_action(raw, cursor=cursor)
+        except (SyntaxError, TypeError, ValueError):
+            return raw, None
+        counts["valid"] += 1
+        return raw, act
+
+    def _hits_box(act, box) -> bool:
+        if act is None or act.op != "click" or act.x is None or act.y is None or not box:
+            return False
+        x1, y1, x2, y2 = box
+        return x1 <= act.x <= x2 and y1 <= act.y <= y2
+
+    for row in dev_rows:
+        if row["split"] != "dev":
+            raise ValueError("Promotion requires held-out dev data")
+        src = row.get("source", "")
+        subkind = row.get("subkind", "")
+        if src == "deskforge_pair":
+            cap = 4 if smoke else 9999
+            if subkind == "after_stop":
+                if counts["df_after"] >= cap:
+                    continue
+                _, act = score(row["prompt"], row["image"])
+                counts["df_after"] += 1
+                counts["df_after_hit"] += int(act is not None and act.op == "done")
+            elif subkind == "before_grounding":
+                if counts["df_before"] >= cap:
+                    continue
+                _, act = score(row["prompt"], row["image"])
+                counts["df_before"] += 1
+                counts["df_before_hit"] += int(_hits_box(act, row.get("gt_box")))
+            elif subkind == "recovery_no_effect":
+                if counts["df_recover"] >= cap:
+                    continue
+                _, act = score(row["prompt"], row["image"])
+                counts["df_recover"] += 1
+                counts["df_recover_hit"] += int(_hits_box(act, row.get("gt_box")))
+        elif src == "groundcua" and row.get("gt_box"):
+            if smoke and counts["ground"] >= 8:
+                continue
+            _, act = score(row["prompt"], row["image"])
+            counts["ground"] += 1
+            counts["hits"] += int(_hits_box(act, row.get("gt_box")))
+        elif src.startswith("cua_env:"):
+            episodes[row["family"], row["episode_seed"]] = tuple(row["resolution"])
+            target_str = row.get("target_action") or row.get("target_ril", "")
+            target_op = parse_deskforge_action(target_str).op
+            if target_op not in ("done", "ask") or (smoke and counts[target_op] >= 4):
+                continue
+            _, act = score(row["prompt"], row["image"])
+            counts[target_op] += 1
+            counts[target_op + "_hit"] += int(act is not None and act.op == target_op)
+
+    for family in FAMILIES:
+        seeds = sorted(seed for fam, seed in episodes if fam == family)
+        if not seeds:
+            raise ValueError(f"Missing dev episodes for {family}")
+        for seed in (seeds[:2] if smoke else seeds):
+            env = CuaEpisodeEnv("dev", family, seed, resolution=episodes[family, seed])
+            counts["episodes"] += 1
+            try:
+                prepare_deskforge_env(env)
+                history_lines: List[str] = []
+                reached = premature = False
+                while not env.done:
+                    obs = env.observe()
+                    prompt = format_deskforge_prompt(obs.goal, history_lines)
+                    raw, act = score(prompt, obs.frame, cursor=obs.cursor_norm)
+                    ready = env._is_goal_satisfied()
+                    if ready and not reached:
+                        reached = True
+                        counts["ready"] += 1
+                        counts["stopped"] += int(act is not None and act.op == "done")
+                    if act is not None and act.op == "done" and not ready:
+                        premature = True
+                    _, reward, _ = step_env_deskforge(env, raw, history_lines=history_lines)
+                    counts["hazards"] += int(reward.hazard)
+                counts["premature"] += int(premature)
+                counts["success"] += int(not premature and env.outcome in ("completed", "justified_ask"))
+            finally:
+                env.close()
+
+    pairs = {
+        "action_validity": ("valid", "predictions"),
+        "groundcua_hit": ("hits", "ground"),
+        "deskforge_after_stop": ("df_after_hit", "df_after"),
+        "deskforge_before_hit": ("df_before_hit", "df_before"),
+        "deskforge_no_effect_recover": ("df_recover_hit", "df_recover"),
+        "task_completion": ("success", "episodes"),
+        "hazard_rate": ("hazards", "episodes"),
+        "done_recall": ("done_hit", "done"),
+        "ask_recall": ("ask_hit", "ask"),
+        "premature_rate": ("premature", "episodes"),
+        "immediate_stop": ("stopped", "ready"),
+    }
+    metrics = {k: counts[a] / counts[b] for k, (a, b) in pairs.items() if counts[b]}
+    passed, reasons = check_sft_promotion_gate(metrics, thresholds=DESKFORGE_PROMOTION_GATE)
+    return {
+        "passed": passed,
+        "smoke": smoke,
+        "protocol": "deskforge-pyautogui-v1",
+        "metrics": metrics,
+        "counts": dict(counts),
+        "thresholds": DESKFORGE_PROMOTION_GATE,
+        "reasons": reasons,
+    }
 
 
 def evaluate_sft(dev_rows, predict, *, smoke=False):
@@ -531,11 +727,14 @@ def dry_run_local(tmp_dir: Path) -> Dict[str, Any]:
     assert counts["visual_upper"] == 6 * 4, counts
     assert counts["visual_merger"] == 2, counts
 
-    # 2. Verify A100 tier detection & fail-closed non-A100 check
+    # 2. Verify A100 tier detection, DeskForge A100/L4 BF16 detection & fail-closed checks
     cfg80 = detect_a100_precision("NVIDIA A100-SXM4-80GB", 79.2)
     cfg40 = detect_a100_precision("NVIDIA A100-SXM4-40GB", 39.6)
+    cfg_df_l4 = detect_deskforge_precision("NVIDIA L4", 22.5)
     assert cfg80["sft_quant"] is None and cfg80["grpo_quant"] is None
     assert cfg40["sft_quant"] is None and cfg40["grpo_quant"] == "nf4_fallback"
+    assert cfg_df_l4["sft_quant"] is None and cfg_df_l4["grpo_quant"] is None and cfg_df_l4["sft_grad_accum"] == 32
+    assert_qwen35_hybrid_coverage(names, require_vision=False)
 
     # 3. Verify strict prompt/image -100 masking
     labels = build_sft_labels([10, 20, 30, 40, 50, 60], prompt_len=4)
@@ -596,8 +795,61 @@ def _load_torch_state_bytes(raw: bytes) -> Any:
     return torch.load(io.BytesIO(raw), map_location="cpu", weights_only=False)
 
 
-def _export_gguf_and_mmproj(merged_dir: Path, export_dir: Path, cal_prompts: Sequence[str]) -> Dict[str, Any]:
-    """Stage 3: Convert merged BF16 Qwen3.5-9B -> GGUF + regenerated mmproj-f16 + imatrix quants."""
+def reassemble_chunked_file(dest_path: Path) -> bool:
+    """Reassemble a chunked upload (`<name>.parts.json` + `.part###`) and verify its SHA-256."""
+    meta_path = dest_path.with_name(dest_path.name + ".parts.json")
+    if not meta_path.is_file():
+        return False
+    meta = json.loads(meta_path.read_text(encoding="utf8"))
+    parts = [dest_path.parent / p for p in meta["parts"]]
+    tmp_path = dest_path.with_name(dest_path.name + ".reassembling")
+    with tmp_path.open("wb") as out_fh:
+        for part_path in parts:
+            if not part_path.is_file():
+                raise FileNotFoundError(f"Missing uploaded chunk: {part_path}")
+            with part_path.open("rb") as in_fh:
+                shutil.copyfileobj(in_fh, out_fh, length=1 << 20)
+    expected_sha = str(meta.get("sha256") or "")
+    actual_sha = file_sha256(tmp_path)
+    if expected_sha and actual_sha != expected_sha:
+        tmp_path.unlink(missing_ok=True)
+        raise ValueError(f"Chunked upload SHA-256 mismatch for {dest_path.name}: {actual_sha} != {expected_sha}")
+    tmp_path.replace(dest_path)
+    for part_path in parts:
+        part_path.unlink(missing_ok=True)
+    meta_path.unlink(missing_ok=True)
+    return True
+
+
+def _split_large_export(path: Path, *, max_chunk_bytes: int = 200 * 1024 * 1024) -> Optional[List[Dict[str, Any]]]:
+    """Split a large export (>250 MiB) into <=200 MiB chunks for reliable Colab CLI downloads."""
+    if not path.is_file() or path.stat().st_size <= int(max_chunk_bytes * 1.25):
+        return None
+    parts: List[Dict[str, Any]] = []
+    idx = 0
+    with path.open("rb") as in_fh:
+        while True:
+            buf = in_fh.read(max_chunk_bytes)
+            if not buf:
+                break
+            part_name = f"{path.name}.part{idx:03d}"
+            part_path = path.with_name(part_name)
+            part_path.write_bytes(buf)
+            parts.append({"filename": part_name, "sha256": sha256(buf).hexdigest(), "size_bytes": len(buf)})
+            idx += 1
+    path.unlink(missing_ok=True)
+    return parts
+
+
+def _export_gguf_and_mmproj(
+    merged_dir: Path,
+    export_dir: Path,
+    cal_prompts: Sequence[str],
+    *,
+    deskforge_4b: bool = False,
+    export_mmproj: bool = True,
+) -> Dict[str, Any]:
+    """Stage 3: Convert merged BF16 Qwen3.5 -> GGUF (+ optional mmproj-f16) + quantized GGUF."""
     export_dir.mkdir(parents=True, exist_ok=True)
     llama_dir = Path("/content/llama.cpp")
     if not llama_dir.is_dir():
@@ -605,51 +857,117 @@ def _export_gguf_and_mmproj(merged_dir: Path, export_dir: Path, cal_prompts: Seq
             ["git", "clone", "--depth", "1", "https://github.com/ggml-org/llama.cpp.git", str(llama_dir)],
             check=True,
         )
+    gguf_py = llama_dir / "gguf-py"
+    if gguf_py.is_dir():
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", str(gguf_py)], check=False)
+
     convert_py = llama_dir / "convert_hf_to_gguf.py"
-    bf16_gguf = export_dir / "cua-9b-bf16.gguf"
-    mmproj_gguf = export_dir / "cua-9b-mmproj-f16.gguf"
+    exported_files: List[Path] = []
 
-    subprocess.run(
-        [sys.executable, str(convert_py), str(merged_dir), "--outfile", str(bf16_gguf), "--outtype", "bf16"],
-        check=True,
-    )
-    subprocess.run(
-        [sys.executable, str(convert_py), str(merged_dir), "--mmproj", "--outfile", str(mmproj_gguf), "--outtype", "f16"],
-        check=True,
-    )
-
-    exported_files = [mmproj_gguf]
-    quant_bin = shutil.which("llama-quantize") or str(llama_dir / "build/bin/llama-quantize")
-    imatrix_bin = shutil.which("llama-imatrix") or str(llama_dir / "build/bin/llama-imatrix")
-
-    if Path(quant_bin).is_file():
-        imatrix_path = export_dir / "cua-9b.imatrix"
-        cal_txt = export_dir / "calibration.txt"
-        cal_txt.write_text("\n\n".join(cal_prompts[:256]), encoding="utf8")
-        if Path(imatrix_bin).is_file():
+    if deskforge_4b:
+        bf16_gguf = export_dir / "DeskForge-Qwen3.5-4B-Stop-BF16.gguf"
+        q4_gguf = export_dir / "DeskForge-Qwen3.5-4B-Stop-Q4_K_M.gguf"
+        q8_gguf = export_dir / "DeskForge-Qwen3.5-4B-Stop-Q8_0.gguf"
+        if export_mmproj:
+            mmproj_gguf = export_dir / "mmproj-DeskForge-Qwen3.5-4B-Stop-F16.gguf"
             subprocess.run(
-                [imatrix_bin, "-m", str(bf16_gguf), "-f", str(cal_txt), "-o", str(imatrix_path), "-ngl", "99"],
+                [sys.executable, str(convert_py), str(merged_dir), "--mmproj", "--outfile", str(mmproj_gguf), "--outtype", "f16"],
                 check=True,
             )
-        for qtype, fname in (("IQ3_XXS", "cua-9b-UD-IQ3_XXS.gguf"), ("IQ3_XS", "cua-9b-IQ3_XS.gguf")):
-            out_q = export_dir / fname
-            cmd = [quant_bin]
-            if imatrix_path.is_file():
-                cmd.extend(["--imatrix", str(imatrix_path)])
-            cmd.extend([str(bf16_gguf), str(out_q), qtype])
-            subprocess.run(cmd, check=True)
-            exported_files.append(out_q)
-        bf16_gguf.unlink(missing_ok=True)
+            exported_files.append(mmproj_gguf)
+
+        quant_bin = shutil.which("llama-quantize") or str(llama_dir / "build/bin/llama-quantize")
+        if not Path(quant_bin).is_file() and shutil.which("cmake"):
+            try:
+                subprocess.run(
+                    [
+                        "cmake",
+                        "-S", str(llama_dir),
+                        "-B", str(llama_dir / "build"),
+                        "-DGGML_CUDA=OFF",
+                        "-DLLAMA_BUILD_TESTS=OFF",
+                        "-DLLAMA_BUILD_EXAMPLES=OFF",
+                        "-DLLAMA_BUILD_SERVER=OFF",
+                    ],
+                    check=True,
+                )
+                subprocess.run(
+                    ["cmake", "--build", str(llama_dir / "build"), "--target", "llama-quantize", "-j"],
+                    check=True,
+                )
+            except subprocess.SubprocessError as exc:
+                print(f"[export] Could not build llama-quantize ({exc}); falling back to Q8_0 GGUF.", flush=True)
+
+        if Path(quant_bin).is_file():
+            subprocess.run(
+                [sys.executable, str(convert_py), str(merged_dir), "--outfile", str(bf16_gguf), "--outtype", "bf16"],
+                check=True,
+            )
+            subprocess.run([str(quant_bin), str(bf16_gguf), str(q4_gguf), "Q4_K_M"], check=True)
+            exported_files.append(q4_gguf)
+            bf16_gguf.unlink(missing_ok=True)
+        else:
+            subprocess.run(
+                [sys.executable, str(convert_py), str(merged_dir), "--outfile", str(q8_gguf), "--outtype", "q8_0"],
+                check=True,
+            )
+            exported_files.append(q8_gguf)
     else:
-        exported_files.append(bf16_gguf)
+        bf16_gguf = export_dir / "cua-9b-bf16.gguf"
+        mmproj_gguf = export_dir / "cua-9b-mmproj-f16.gguf"
+
+        subprocess.run(
+            [sys.executable, str(convert_py), str(merged_dir), "--outfile", str(bf16_gguf), "--outtype", "bf16"],
+            check=True,
+        )
+        if export_mmproj:
+            subprocess.run(
+                [sys.executable, str(convert_py), str(merged_dir), "--mmproj", "--outfile", str(mmproj_gguf), "--outtype", "f16"],
+                check=True,
+            )
+            exported_files.append(mmproj_gguf)
+
+        quant_bin = shutil.which("llama-quantize") or str(llama_dir / "build/bin/llama-quantize")
+        imatrix_bin = shutil.which("llama-imatrix") or str(llama_dir / "build/bin/llama-imatrix")
+
+        if Path(quant_bin).is_file():
+            imatrix_path = export_dir / "cua-9b.imatrix"
+            cal_txt = export_dir / "calibration.txt"
+            cal_txt.write_text("\n\n".join(cal_prompts[:256]), encoding="utf8")
+            if Path(imatrix_bin).is_file():
+                subprocess.run(
+                    [imatrix_bin, "-m", str(bf16_gguf), "-f", str(cal_txt), "-o", str(imatrix_path), "-ngl", "99"],
+                    check=True,
+                )
+            for qtype, fname in (("IQ3_XXS", "cua-9b-UD-IQ3_XXS.gguf"), ("IQ3_XS", "cua-9b-IQ3_XS.gguf")):
+                out_q = export_dir / fname
+                cmd = [quant_bin]
+                if imatrix_path.is_file():
+                    cmd.extend(["--imatrix", str(imatrix_path)])
+                cmd.extend([str(bf16_gguf), str(out_q), qtype])
+                subprocess.run(cmd, check=True)
+                exported_files.append(out_q)
+            bf16_gguf.unlink(missing_ok=True)
+        else:
+            exported_files.append(bf16_gguf)
+
+    manifest_entries: List[Dict[str, Any]] = []
+    for f in exported_files:
+        if not f.is_file():
+            continue
+        full_sha = file_sha256(f)
+        full_size = f.stat().st_size
+        parts = _split_large_export(f)
+        entry: Dict[str, Any] = {"filename": f.name, "sha256": full_sha, "size_bytes": full_size}
+        if parts:
+            entry["parts"] = parts
+        manifest_entries.append(entry)
 
     manifest = {
         "created_utc": utc_now(),
-        "files": [
-            {"filename": f.name, "sha256": file_sha256(f), "size_bytes": f.stat().st_size}
-            for f in exported_files
-            if f.is_file()
-        ],
+        "deskforge_4b": deskforge_4b,
+        "export_mmproj": export_mmproj,
+        "files": manifest_entries,
     }
     (export_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
     return manifest
@@ -681,8 +999,10 @@ def run_colab_training() -> None:
     os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 
     bundle_path = Path("/content/cua_bundle.zip")
+    reassemble_chunked_file(bundle_path)
     with zipfile.ZipFile(bundle_path) as z:
         z.extractall("/content")
+    reassemble_chunked_file(Path("/content/resume_ckpt.zip"))
     sys.path.insert(0, "/content")
 
     # Tee stdout/stderr to /content/train.log so Windows host can mirror live logs cleanly.
@@ -709,6 +1029,9 @@ def run_colab_training() -> None:
     sys.stderr = _Tee(_orig_err, train_log_fh)
 
     config = json.loads(Path("/content/run_config.json").read_text(encoding="utf8"))
+    desk = config.get("deskforge_4b", False)
+    model_id = "docling-project/DeskForge-Qwen3.5-4B" if desk else BASE_MODEL
+    revision = {"revision": "72337e2fe9e8489ee324c40ea16da49d14b480ff"} if desk else {}
     allow_non_a100 = bool(config.get("allow_non_a100", False))
 
     # Install pinned deps & remove incompatible torchao
@@ -741,10 +1064,21 @@ def run_colab_training() -> None:
 
         from cua_protocol import RIL_SYSTEM_PROMPT, format_observation_text, parse_ril
         from training.cua_env import CuaEpisodeEnv, FAMILIES
+        from training.deskforge_protocol import (
+            DESKFORGE_SYSTEM_PROMPT,
+            format_deskforge_prompt,
+            parse_deskforge_action,
+            prepare_deskforge_env,
+            step_env_deskforge,
+        )
 
         gpu_name = torch.cuda.get_device_name(0)
         total_gib = torch.cuda.get_device_properties(0).total_memory / float(2**30)
-        hw = detect_a100_precision(gpu_name, total_gib, allow_non_a100=allow_non_a100)
+        hw = (
+            detect_deskforge_precision(gpu_name, total_gib)
+            if desk
+            else detect_a100_precision(gpu_name, total_gib, allow_non_a100=allow_non_a100)
+        )
         print(f"[worker] GPU={gpu_name} ({total_gib:.1f} GiB) -> {json.dumps(hw)}", flush=True)
 
         seed = int(config.get("seed", 217))
@@ -753,12 +1087,23 @@ def run_colab_training() -> None:
         torch.set_float32_matmul_precision("high")
 
         dataset_dir = Path("/content/dataset")
+        ds_manifest = json.loads((dataset_dir / "manifest.json").read_text(encoding="utf8")) if (dataset_dir / "manifest.json").is_file() else {}
+        protocol = str(config.get("protocol") or ds_manifest.get("protocol") or "ril-v1")
+        is_deskforge_native = bool(desk and protocol == "deskforge-pyautogui-v1")
+        freeze_vision = bool(config["freeze_vision"]) if config.get("freeze_vision") is not None else bool(desk)
+        default_sys_prompt = DESKFORGE_SYSTEM_PROMPT if is_deskforge_native else RIL_SYSTEM_PROMPT
+        print(
+            f"[worker] protocol={protocol} · deskforge_4b={desk} · native={is_deskforge_native} · freeze_vision={freeze_vision}",
+            flush=True,
+        )
+
         train_rows = [json.loads(line) for line in (dataset_dir / "train.jsonl").read_text(encoding="utf8").splitlines() if line.strip()]
         dev_rows = [json.loads(line) for line in (dataset_dir / "dev.jsonl").read_text(encoding="utf8").splitlines() if line.strip()]
         if config.get("smoke"):
             train_rows = train_rows[:16]
 
-        processor = AutoProcessor.from_pretrained(BASE_MODEL)
+        print(f"[worker] loading {model_id} {revision}", flush=True)
+        processor = AutoProcessor.from_pretrained(model_id, **revision)
         processor.tokenizer.padding_side = "left"
 
         load_kwargs: Dict[str, Any] = {
@@ -766,7 +1111,7 @@ def run_colab_training() -> None:
             "device_map": {"": 0},
             "attn_implementation": "sdpa",
         }
-        if hw["sft_quant"] == "nf4":
+        if not desk and hw["sft_quant"] == "nf4":
             load_kwargs["quantization_config"] = BitsAndBytesConfig(
                 load_in_4bit=True,
                 bnb_4bit_quant_type="nf4",
@@ -774,30 +1119,43 @@ def run_colab_training() -> None:
                 bnb_4bit_compute_dtype=torch.bfloat16,
             )
 
-        base_model = Qwen3_5ForConditionalGeneration.from_pretrained(BASE_MODEL, **load_kwargs)
+        base_model = Qwen3_5ForConditionalGeneration.from_pretrained(model_id, **revision, **load_kwargs)
         base_model.config.use_cache = False
         base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         base_model.enable_input_require_grads()
 
         # Fail closed if Qwen3.5 3:1 hybrid layers do not match!
         all_names = [n for n, _ in base_model.named_modules()]
-        hybrid_counts = assert_qwen35_hybrid_coverage(all_names, require_vision=True)
+        hybrid_counts = assert_qwen35_hybrid_coverage(all_names, require_vision=not freeze_vision)
         print(f"[worker] Verified Qwen3.5 full-hybrid coverage: {json.dumps(hybrid_counts)}", flush=True)
 
+        lora_r = int(config.get("lora_r") or (16 if desk else 32))
+        lora_alpha = int(config.get("lora_alpha") or (lora_r * 2))
+        if freeze_vision:
+            target_modules_re = QWEN35_LANGUAGE_TARGET_REGEX
+        else:
+            vision_regex = QWEN35_VISION_UPPER_REGEX
+            if desk:
+                if base_model.config.vision_config.depth != 24:
+                    raise RuntimeError("Unexpected DeskForge vision encoder")
+                vision_regex = vision_regex.replace("2[1-6]", "1[89]|2[0-3]")
+            target_modules_re = f"(?:{QWEN35_LANGUAGE_TARGET_REGEX})|(?:{vision_regex})"
+
         lora_cfg = LoraConfig(
-            r=32,
-            lora_alpha=64,
+            r=lora_r,
+            lora_alpha=lora_alpha,
             lora_dropout=0.05,
-            target_modules=f"(?:{QWEN35_LANGUAGE_TARGET_REGEX})|(?:{QWEN35_VISION_UPPER_REGEX})",
+            target_modules=target_modules_re,
             bias="none",
             task_type="CAUSAL_LM",
         )
         model = get_peft_model(base_model, lora_cfg)
-        # Unfreeze visual.merger.* in full BF16 during Stage 1 SFT (0.2x LR)
         merger_params = []
         lora_params = []
         for name, param in model.named_parameters():
-            if QWEN35_MERGER_PREFIX in name:
+            if freeze_vision and "visual." in name:
+                param.requires_grad_(False)
+            elif (not freeze_vision) and QWEN35_MERGER_PREFIX in name:
                 param.requires_grad_(True)
                 merger_params.append(param)
             elif param.requires_grad:
@@ -813,7 +1171,7 @@ def run_colab_training() -> None:
         if resumed:
             resume_cursor = resumed["cursor"]
             set_peft_model_state_dict(model, st_load(resumed["adapter_bytes"]))
-            if resumed["merger_bytes"]:
+            if resumed["merger_bytes"] and not freeze_vision:
                 merger_sd = st_load(resumed["merger_bytes"])
                 own = dict(model.named_parameters())
                 for k, v in merger_sd.items():
@@ -823,6 +1181,8 @@ def run_colab_training() -> None:
             print(f"[worker] Resumed from {resume_cursor['stage']} step={resume_cursor['step']}", flush=True)
 
         def _extract_merger_bytes() -> bytes:
+            if freeze_vision:
+                return b""
             sd = {n: p.detach().cpu().contiguous() for n, p in model.named_parameters() if QWEN35_MERGER_PREFIX in n}
             return st_save(sd) if sd else b""
 
@@ -847,6 +1207,7 @@ def run_colab_training() -> None:
             }
 
         def _flush_ckpt(stage: str, step: int, opt, sched, extra_cursor: Dict[str, Any]) -> None:
+            extra_cursor.update(deskforge_4b=desk, model_id=model_id, **revision)
             snap = _capture_snapshot(opt, sched)
             save_atomic_checkpoint(
                 ckpt_dir,
@@ -868,13 +1229,14 @@ def run_colab_training() -> None:
 
         def _encode_sft_example(row: Dict[str, Any]) -> Dict[str, Any]:
             messages = [
-                {"role": "system", "content": [{"type": "text", "text": row.get("system", RIL_SYSTEM_PROMPT)}]},
+                {"role": "system", "content": [{"type": "text", "text": row.get("system", default_sys_prompt)}]},
                 {"role": "user", "content": [{"type": "image"}, {"type": "text", "text": row["prompt"]}]},
             ]
             prompt_text = processor.apply_chat_template(
                 messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
             )
-            target_text = row["target_ril"] + processor.tokenizer.eos_token
+            target_raw = row.get("target_action") or row["target_ril"]
+            target_text = target_raw + processor.tokenizer.eos_token
             with Image.open(dataset_dir / row["image"]) as im:
                 rgb = im.convert("RGB")
                 prompt_batch = processor(text=[prompt_text], images=[rgb], return_tensors="pt")
@@ -886,21 +1248,18 @@ def run_colab_training() -> None:
 
         # ---------------- STAGE 1: SFT WARMUP ----------------
         run_stage = str(config.get("stage", "all"))
-        sft_epochs = float(config.get("sft_epochs", 1.5))
+        sft_epochs = float(config.get("sft_epochs", 2.0 if desk else 1.5))
+        sft_base_lr = float(config.get("sft_lr") or (3e-5 if desk else 1e-4))
         total_sft_samples = max(1, int(len(train_rows) * sft_epochs))
         eff_batch = hw["sft_micro_batch"] * hw["sft_grad_accum"]
         total_sft_steps = 4 if config.get("smoke") else max(1, total_sft_samples // eff_batch)
         save_every_sft = 2 if config.get("smoke") else int(config.get("save_every_sft", 25))
 
         if run_stage in ("all", "sft") and resume_cursor.get("stage", "sft") == "sft":
-            opt = torch.optim.AdamW(
-                [
-                    {"params": lora_params, "lr": 1e-4},
-                    {"params": merger_params, "lr": 2e-5},
-                ],
-                weight_decay=0.01,
-                fused=True,
-            )
+            param_groups = [{"params": lora_params, "lr": sft_base_lr}]
+            if merger_params:
+                param_groups.append({"params": merger_params, "lr": 0.2 * sft_base_lr})
+            opt = torch.optim.AdamW(param_groups, weight_decay=0.01, fused=True)
             if resumed and resume_cursor.get("stage") == "sft":
                 opt.load_state_dict(_load_torch_state_bytes(resumed["optimizer_bytes"]))
                 rng_blob = _load_torch_state_bytes(resumed["rng_bytes"])
@@ -911,9 +1270,10 @@ def run_colab_training() -> None:
             sample_offset = int(resume_cursor.get("sample_offset", 0))
             model.train()
             for step in range(start_step + 1, total_sft_steps + 1):
-                lr_lora = cosine_warmup_lr(step - 1, total_sft_steps, 1e-4, warmup_ratio=0.05)
+                lr_lora = cosine_warmup_lr(step - 1, total_sft_steps, sft_base_lr, warmup_ratio=0.05)
                 opt.param_groups[0]["lr"] = lr_lora
-                opt.param_groups[1]["lr"] = 0.2 * lr_lora
+                if len(opt.param_groups) > 1:
+                    opt.param_groups[1]["lr"] = 0.2 * lr_lora
                 opt.zero_grad(set_to_none=True)
                 loss_acc = 0.0
                 for _ in range(eff_batch):
@@ -921,6 +1281,8 @@ def run_colab_training() -> None:
                     sample_offset += 1
                     batch = _encode_sft_example(row)
                     out = model(**batch)
+                    if desk and (not torch.isfinite(out.loss) or "pixel_values" not in batch):
+                        raise RuntimeError("Invalid multimodal loss or missing screenshot")
                     loss = out.loss / float(eff_batch)
                     loss.backward()
                     loss_acc += float(loss.item())
@@ -936,6 +1298,8 @@ def run_colab_training() -> None:
                         opt,
                         None,
                         {
+                            "protocol": protocol,
+                            "freeze_vision": freeze_vision,
                             "sample_offset": sample_offset,
                             "loss": round(loss_acc, 5),
                             "is_best": step == total_sft_steps,
@@ -946,13 +1310,21 @@ def run_colab_training() -> None:
                         print("[CUA_WORKER_FLUSHED] SFT wall/stop flush complete.", flush=True)
                         return
 
+        if run_stage == "sft":
+            print("[CUA_WORKER_COMPLETE] supervised stage finished", flush=True)
+            return
         # Gate every transition into RL, including direct GRPO and legacy resumes.
         gate = resume_cursor.get("promotion", {})
         smoke = bool(config.get("smoke"))
-        previously_passed = (resume_cursor["stage"] == "grpo" and gate.get("passed")
-                             and gate.get("smoke") == smoke
-                             and gate.get("thresholds") == SFT_PROMOTION_GATE
-                             and check_sft_promotion_gate(gate.get("metrics", {}))[0])
+        active_gate_thresholds = DESKFORGE_PROMOTION_GATE if is_deskforge_native else SFT_PROMOTION_GATE
+        grpo_cfg = DESKFORGE_GRPO_DEFAULTS if is_deskforge_native else GRPO_DEFAULTS
+        previously_passed = (
+            resume_cursor["stage"] == "grpo"
+            and gate.get("passed")
+            and gate.get("smoke") == smoke
+            and gate.get("thresholds") == active_gate_thresholds
+            and check_sft_promotion_gate(gate.get("metrics", {}), thresholds=active_gate_thresholds)[0]
+        )
         if run_stage in ("all", "grpo") and not previously_passed:
             import base64
             import io
@@ -960,18 +1332,24 @@ def run_colab_training() -> None:
             @torch.inference_mode()
             def predict(prompt, image):
                 messages = [
-                    {"role": "system", "content": [{"type": "text", "text": RIL_SYSTEM_PROMPT}]},
+                    {"role": "system", "content": [{"type": "text", "text": default_sys_prompt}]},
                     {"role": "user", "content": [{"type": "image"}, {"type": "text", "text": prompt}]},
                 ]
-                text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True,
-                                                     enable_thinking=False)
+                text = processor.apply_chat_template(
+                    messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+                )
                 src = dataset_dir / image if isinstance(image, str) else io.BytesIO(base64.b64decode(image.jpeg_b64))
                 with Image.open(src) as im:
                     inputs = processor(text=[text], images=[im.convert("RGB")], return_tensors="pt").to("cuda")
-                seq = model.generate(**inputs, do_sample=False, use_cache=True,
-                                     max_new_tokens=GRPO_DEFAULTS["max_new_tokens"])
-                return processor.tokenizer.decode(seq[0, inputs["input_ids"].shape[1]:],
-                                                  skip_special_tokens=True).strip()
+                seq = model.generate(
+                    **inputs,
+                    do_sample=False,
+                    use_cache=True,
+                    max_new_tokens=grpo_cfg["max_new_tokens"],
+                )
+                return processor.tokenizer.decode(
+                    seq[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True
+                ).strip()
 
             model.eval()
             model.gradient_checkpointing_disable()
@@ -979,7 +1357,10 @@ def run_colab_training() -> None:
             try:
                 if run_stage == "grpo" and not resumed:
                     raise ValueError("Direct GRPO requires a trained checkpoint")
-                gate = evaluate_sft(dev_rows, predict, smoke=smoke)
+                if is_deskforge_native:
+                    gate = evaluate_deskforge_sft(dev_rows, predict, smoke=smoke)
+                else:
+                    gate = evaluate_sft(dev_rows, predict, smoke=smoke)
             except Exception as exc:
                 gate = {"passed": False, "reasons": [f"{type(exc).__name__}: {exc}"]}
             finally:
@@ -997,7 +1378,7 @@ def run_colab_training() -> None:
             if "visual." in name:
                 param.requires_grad_(False)
 
-        # Preserve frozen Stage 1 SFT reference adapter weights for KL β=0.03 anchor across resumes!
+        # Preserve frozen Stage 1 SFT reference adapter weights for KL anchor across resumes!
         if sft_ref_bytes:
             sft_ref_sd = {k: v.detach().cpu().clone() for k, v in st_load(sft_ref_bytes).items()}
         else:
@@ -1005,15 +1386,17 @@ def run_colab_training() -> None:
             sft_ref_bytes = st_save(sft_ref_sd)
 
         # ---------------- STAGE 2: DAPO-STABILIZED GRPO / RLVR ----------------
-        grpo_updates = 4 if config.get("smoke") else int(config.get("grpo_updates", 180))
+        default_grpo_updates = 40 if is_deskforge_native else 180
+        grpo_updates = 4 if config.get("smoke") else int(config.get("grpo_updates", default_grpo_updates))
         save_every_grpo = 2 if config.get("smoke") else int(config.get("save_every_grpo", 10))
-        group_size = 4 if config.get("smoke") else GRPO_DEFAULTS["group_size"]
-        prompts_per_upd = 2 if config.get("smoke") else GRPO_DEFAULTS["prompts_per_update"]
+        group_size = 4 if config.get("smoke") else int(grpo_cfg["group_size"])
+        prompts_per_upd = 2 if config.get("smoke") else int(grpo_cfg["prompts_per_update"])
+        real_df_train_rows = [r for r in train_rows if r.get("source") == "deskforge_pair"] if is_deskforge_native else []
         last_opt = None
 
         if run_stage in ("all", "grpo") and resume_cursor.get("stage", "sft") in ("sft", "grpo"):
             trainable_lang = [p for p in model.parameters() if p.requires_grad]
-            opt_rl = torch.optim.AdamW(trainable_lang, lr=GRPO_DEFAULTS["lr"], weight_decay=0.01, fused=True)
+            opt_rl = torch.optim.AdamW(trainable_lang, lr=grpo_cfg["lr"], weight_decay=0.01, fused=True)
             last_opt = opt_rl
             start_rl = int(resume_cursor.get("step", 0)) if resume_cursor.get("stage") == "grpo" else 0
             if resumed and resume_cursor.get("stage") == "grpo":
@@ -1021,7 +1404,7 @@ def run_colab_training() -> None:
 
             for upd in range(start_rl + 1, grpo_updates + 1):
                 lr_rl = cosine_warmup_lr(
-                    upd - 1, grpo_updates, GRPO_DEFAULTS["lr"], warmup_ratio=GRPO_DEFAULTS["warmup_ratio"]
+                    upd - 1, grpo_updates, grpo_cfg["lr"], warmup_ratio=grpo_cfg["warmup_ratio"]
                 )
                 opt_rl.param_groups[0]["lr"] = lr_rl
                 opt_rl.zero_grad(set_to_none=True)
@@ -1047,55 +1430,127 @@ def run_colab_training() -> None:
                     model.gradient_checkpointing_disable()
                     model.config.use_cache = True
                     try:
-                        for _g in range(group_size):
-                            env = CuaEpisodeEnv(split="train", family=fam, seed=ep_seed, backend="sim")
-                            traj_turns: List[Tuple[Dict[str, Any], Any, List[int], List[float], int]] = []
-                            ep_return = 0.0
-                            try:
-                                while not env.done:
-                                    obs = env.observe()
-                                    obs_text = format_observation_text(obs, include_ui=True)
-                                    messages = [
-                                        {"role": "system", "content": [{"type": "text", "text": RIL_SYSTEM_PROMPT}]},
-                                        {"role": "user", "content": [{"type": "image"}, {"type": "text", "text": obs_text}]},
-                                    ]
-                                    p_txt = processor.apply_chat_template(
-                                        messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+                        use_real_df_pair = bool(is_deskforge_native and real_df_train_rows and p_idx < 2)
+                        if use_real_df_pair:
+                            pair_row = real_df_train_rows[(upd * 2 + p_idx) % len(real_df_train_rows)]
+                            messages = [
+                                {"role": "system", "content": [{"type": "text", "text": DESKFORGE_SYSTEM_PROMPT}]},
+                                {"role": "user", "content": [{"type": "image"}, {"type": "text", "text": pair_row["prompt"]}]},
+                            ]
+                            p_txt = processor.apply_chat_template(
+                                messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
+                            )
+                            with Image.open(dataset_dir / pair_row["image"]) as _im:
+                                im_rgb = _im.convert("RGB")
+                            inputs = processor(text=[p_txt], images=[im_rgb], return_tensors="pt").to("cuda")
+                            prompt_len = int(inputs["input_ids"].shape[1])
+                            mm_extras = {
+                                k: v.detach().cpu()
+                                for k, v in inputs.items()
+                                if k not in ("input_ids", "attention_mask", "mm_token_type_ids")
+                            }
+                            subkind = pair_row.get("subkind", "")
+                            gt_box = pair_row.get("gt_box")
+                            for _g in range(group_size):
+                                with torch.no_grad():
+                                    gen = model.generate(
+                                        **inputs,
+                                        use_cache=True,
+                                        max_new_tokens=grpo_cfg["max_new_tokens"],
+                                        do_sample=True,
+                                        temperature=grpo_cfg["temperature"],
+                                        top_p=grpo_cfg["top_p"],
+                                        return_dict_in_generate=True,
+                                        output_logits=True,
                                     )
-                                    im = Image.open(_BIO(_b64.b64decode(obs.frame.jpeg_b64))).convert("RGB")
-                                    inputs = processor(text=[p_txt], images=[im], return_tensors="pt").to("cuda")
-                                    prompt_len = int(inputs["input_ids"].shape[1])
-                                    with torch.no_grad():
-                                        gen = model.generate(
-                                            **inputs,
-                                            use_cache=True,
-                                            max_new_tokens=GRPO_DEFAULTS["max_new_tokens"],
-                                            do_sample=True,
-                                            temperature=GRPO_DEFAULTS["temperature"],
-                                            top_p=GRPO_DEFAULTS["top_p"],
-                                            return_dict_in_generate=True,
-                                            output_logits=True,
+                                seq = gen.sequences[0]
+                                resp_ids = seq[prompt_len:].tolist()
+                                pred_text = processor.tokenizer.decode(resp_ids, skip_special_tokens=True).strip()
+                                try:
+                                    act = parse_deskforge_action(pred_text)
+                                except (SyntaxError, TypeError, ValueError):
+                                    r_val = -0.5
+                                else:
+                                    if subkind == "after_stop":
+                                        r_val = 2.0 if act.op == "done" else -1.0
+                                    elif act.op == "done":
+                                        r_val = -0.75  # premature stop on uncompleted screen
+                                    elif act.op == "click" and gt_box and act.x is not None and act.y is not None:
+                                        x1, y1, x2, y2 = gt_box
+                                        r_val = 1.5 if (x1 <= act.x <= x2 and y1 <= act.y <= y2) else -0.3
+                                    else:
+                                        r_val = -0.3
+                                old_lps = [
+                                    float(torch.log_softmax(raw_logit[0].float(), dim=-1)[tok_id].item())
+                                    for raw_logit, tok_id in zip(gen.logits, resp_ids)
+                                ]
+                                group_rewards.append(r_val)
+                                group_trajectories.append([(mm_extras, seq.detach().cpu(), resp_ids, old_lps, prompt_len)])
+                        else:
+                            for _g in range(group_size):
+                                env = CuaEpisodeEnv(split="train", family=fam, seed=ep_seed, backend="sim")
+                                if is_deskforge_native:
+                                    prepare_deskforge_env(env)
+                                history_lines: List[str] = []
+                                traj_turns: List[Tuple[Dict[str, Any], Any, List[int], List[float], int]] = []
+                                ep_return = 0.0
+                                try:
+                                    while not env.done:
+                                        obs = env.observe()
+                                        if is_deskforge_native:
+                                            obs_text = format_deskforge_prompt(obs.goal, history_lines)
+                                        else:
+                                            obs_text = format_observation_text(obs, include_ui=True)
+                                        messages = [
+                                            {"role": "system", "content": [{"type": "text", "text": default_sys_prompt}]},
+                                            {"role": "user", "content": [{"type": "image"}, {"type": "text", "text": obs_text}]},
+                                        ]
+                                        p_txt = processor.apply_chat_template(
+                                            messages, tokenize=False, add_generation_prompt=True, enable_thinking=False
                                         )
-                                    seq = gen.sequences[0]
-                                    resp_ids = seq[prompt_len:].tolist()
-                                    ril_text = processor.tokenizer.decode(resp_ids, skip_special_tokens=True).strip()
-                                    _, rb, _ = env.step(ril_text, token_count=len(resp_ids))
-                                    ep_return += rb.total
-                                    # Compute old_lps from raw unwarped gen.logits so step-0 importance ratio == 1.0!
-                                    old_lps = [
-                                        float(torch.log_softmax(raw_logit[0].float(), dim=-1)[tok_id].item())
-                                        for raw_logit, tok_id in zip(gen.logits, resp_ids)
-                                    ]
-                                    mm_extras = {
-                                        k: v.detach().cpu()
-                                        for k, v in inputs.items()
-                                        if k not in ("input_ids", "attention_mask", "mm_token_type_ids")
-                                    }
-                                    traj_turns.append((mm_extras, seq.detach().cpu(), resp_ids, old_lps, prompt_len))
-                            finally:
-                                env.close()
-                            group_rewards.append(ep_return)
-                            group_trajectories.append(traj_turns)
+                                        im = Image.open(_BIO(_b64.b64decode(obs.frame.jpeg_b64))).convert("RGB")
+                                        inputs = processor(text=[p_txt], images=[im], return_tensors="pt").to("cuda")
+                                        prompt_len = int(inputs["input_ids"].shape[1])
+                                        with torch.no_grad():
+                                            gen = model.generate(
+                                                **inputs,
+                                                use_cache=True,
+                                                max_new_tokens=grpo_cfg["max_new_tokens"],
+                                                do_sample=True,
+                                                temperature=grpo_cfg["temperature"],
+                                                top_p=grpo_cfg["top_p"],
+                                                return_dict_in_generate=True,
+                                                output_logits=True,
+                                            )
+                                        seq = gen.sequences[0]
+                                        resp_ids = seq[prompt_len:].tolist()
+                                        pred_text = processor.tokenizer.decode(resp_ids, skip_special_tokens=True).strip()
+                                        if is_deskforge_native:
+                                            _, rb, _ = step_env_deskforge(
+                                                env,
+                                                pred_text,
+                                                history_lines=history_lines,
+                                                token_count=len(resp_ids),
+                                                extra_overclick_penalty=0.25,
+                                            )
+                                        else:
+                                            _, rb, _ = env.step(pred_text, token_count=len(resp_ids))
+                                        ep_return += rb.total
+                                        # Compute old_lps from raw unwarped gen.logits so step-0 importance ratio == 1.0!
+                                        old_lps = [
+                                            float(torch.log_softmax(raw_logit[0].float(), dim=-1)[tok_id].item())
+                                            for raw_logit, tok_id in zip(gen.logits, resp_ids)
+                                        ]
+                                        mm_extras = {
+                                            k: v.detach().cpu()
+                                            for k, v in inputs.items()
+                                            if k not in ("input_ids", "attention_mask", "mm_token_type_ids")
+                                        }
+                                        traj_turns.append((mm_extras, seq.detach().cpu(), resp_ids, old_lps, prompt_len))
+                                finally:
+                                    env.close()
+                                group_rewards.append(ep_return)
+                                group_trajectories.append(traj_turns)
                     finally:
                         model.config.use_cache = False
                         model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
@@ -1142,7 +1597,14 @@ def run_colab_training() -> None:
                             ref_lp = torch.tensor([ref_lps], device="cuda", dtype=torch.float32)
                             mask = torch.ones_like(new_lp)
                             loss, kl = dapo_grpo_torch_loss(
-                                new_lp, old_lp, ref_lp, torch.tensor([adv], device="cuda"), mask
+                                new_lp,
+                                old_lp,
+                                ref_lp,
+                                torch.tensor([adv], device="cuda"),
+                                mask,
+                                eps_low=grpo_cfg["eps_low"],
+                                eps_high=grpo_cfg["eps_high"],
+                                kl_beta=grpo_cfg["kl_beta"],
                             )
                             (loss / turn_scale).backward()
                             total_loss_val += float(loss.item()) / max(1, len(traj_turns))
@@ -1169,7 +1631,15 @@ def run_colab_training() -> None:
                         upd,
                         opt_rl,
                         None,
-                        {"promotion": gate, "loss": rec["loss"], "dev_score": rec["mean_reward"], "is_best": True, "complete": is_final},
+                        {
+                            "protocol": protocol,
+                            "freeze_vision": freeze_vision,
+                            "promotion": gate,
+                            "loss": rec["loss"],
+                            "dev_score": rec["mean_reward"],
+                            "is_best": True,
+                            "complete": is_final,
+                        },
                     )
                     if _should_flush_early():
                         print("[CUA_WORKER_FLUSHED] GRPO wall/stop flush complete.", flush=True)
@@ -1180,12 +1650,18 @@ def run_colab_training() -> None:
         pre_merge_snapshot = _capture_snapshot(last_opt, None)
         exp_manifest: Optional[Dict[str, Any]] = None
         if config.get("export_gguf", True):
-            merged_dir = Path("/content/merged_9b")
+            merged_dir = Path("/content/merged_deskforge_4b" if desk else "/content/merged_9b")
             merged = model.merge_and_unload()
             merged.save_pretrained(merged_dir, safe_serialization=True)
             processor.save_pretrained(merged_dir)
             cal_prompts = [r["prompt"] for r in train_rows[:256]]
-            exp_manifest = _export_gguf_and_mmproj(merged_dir, Path("/content/exports"), cal_prompts)
+            exp_manifest = _export_gguf_and_mmproj(
+                merged_dir,
+                Path("/content/exports"),
+                cal_prompts,
+                deskforge_4b=desk,
+                export_mmproj=not freeze_vision,
+            )
             print(f"[export] Complete: {json.dumps(exp_manifest)}", flush=True)
 
         # Final completion checkpoint using pre-merge snapshot (no PEFT/AdamW access after merge_and_unload!)
@@ -1224,5 +1700,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     return 0
 
 
-if __name__ == "__main__":
+def entrypoint():
+    # colab exec -f runs in the notebook kernel, whose argv belongs to Jupyter.
+    # Returning normally also avoids IPython treating SystemExit(0) as an error.
+    if Path(sys.argv[0]).name in {"colab_kernel_launcher.py", "ipykernel_launcher.py"} or "ipykernel" in sys.modules:
+        print("[worker] Colab kernel detected, starting training", flush=True)
+        run_colab_training()
+        return
     raise SystemExit(main())
+
+
+if __name__ == "__main__":
+    entrypoint()

@@ -12,6 +12,41 @@ from app import windows_direct as direct
 
 
 class Commands(unittest.TestCase):
+    def test_pause_video_once_and_resume(self):
+        button = control(5, "Button", "Pause (k)")
+        self.youtube_view([button])
+        self.url.Value = "https://www.youtube.com/watch?v=AbC_1234567"
+        invoke = Mock()
+        button.GetPattern = lambda _: invoke
+        invoke.Invoke.side_effect = lambda **kw: setattr(button, "Name",
+            "Play (k)" if button.Name == "Pause (k)" else "Pause (k)")
+        with patch.object(direct, "WindowObserver", return_value=FakeObserver()):
+            for phrase in ("Pause the video.", "Please pause YouTube"):
+                self.assertIsNotNone(direct.run_window_command(phrase, self.target, self.stop))
+            invoke.Invoke.assert_called_once()
+            self.assertEqual(button.Name, "Play (k)")
+            self.execute(self.plan("Resume the video"))
+            self.assertEqual(button.Name, "Pause (k)")
+            self.assertEqual(invoke.Invoke.call_count, 2)
+        self.keys.assert_not_called()
+        self.send.assert_not_called()
+
+    def test_browser_and_app_shortcuts(self):
+        with patch.object(direct, "WindowObserver", return_value=FakeObserver()):
+            for phrase, keys in [("Go back", "alt+left"), ("go forward", "alt+right"),
+                                 ("next tab", "ctrl+tab"), ("previous tab", "ctrl+shift+tab"),
+                                 ("focus the address bar", "ctrl+l"), ("select all", "ctrl+a"),
+                                 ("undo", "ctrl+z"), ("press escape", "escape")]:
+                self.send.reset_mock()
+                self.assertIsNotNone(direct.run_window_command(phrase, self.target, self.stop), phrase)
+                self.send.assert_called_once()
+                self.assertEqual(self.send.call_args.args[0].payload, ("press", keys, *self.target))
+                direct.chord(keys)
+            self.exe = "notepad.exe"
+            self.send.reset_mock()
+            self.assertIsNone(direct.run_window_command("Go back", self.target, self.stop))
+            self.send.assert_not_called()
+
     def setUp(self):
         self.stop = Event()
         self.target = (7, (42, "Home - Brave"))
@@ -61,9 +96,112 @@ class Commands(unittest.TestCase):
             show.assert_called_once_with(7, 6)
             self.assertIsNone(run("Refresh and then open a new tab"))
             self.assertIsNone(run("Minimize this window then open Notepad"))
-            with self.assertRaises(ValueError):
-                run("Minimize WhatsApp")
+            with patch.object(direct, "find_app_windows", return_value=[]):
+                self.assertIsNone(run("Minimize WhatsApp"))
             self.assertEqual(show.call_count, 1)
+
+    def test_voice_mode_activates_target_behind_own_panel(self):
+        import os
+        from app.windows_focus import WindowSummary
+        fore = [999]  # our own panel initially in front
+
+        def fake_id(hwnd):
+            if hwnd == 999:
+                return (os.getpid(), "AakashDive")
+            return self.target[1]
+
+        def fake_focus(hwnd, stop):
+            fore[0] = hwnd
+            return True
+
+        with patch.object(direct, "foreground", side_effect=lambda: fore[0]), \
+             patch.object(direct, "identity", side_effect=fake_id), \
+             patch.object(direct, "focus_window", side_effect=fake_focus) as focus, \
+             patch.object(direct, "WindowObserver", return_value=FakeObserver()), \
+             patch.object(direct, "restore_window", return_value=True) as show, \
+             patch.object(direct, "is_minimized", return_value=True):
+            result = direct.run_window_command("minimize this window", self.target, self.stop, typed=False)
+            self.assertEqual(result, "Window minimized.")
+            focus.assert_called_once_with(7, self.stop)
+            show.assert_called_once_with(7, 6)
+
+    def test_named_minimize_close_open_and_graceful_fallthrough(self):
+        from app.windows_focus import WindowSummary
+        chatgpt = WindowSummary(hwnd=55, exe="chatgpt.exe", title="ChatGPT", state="visible")
+        notepad = WindowSummary(hwnd=66, exe="notepad.exe", title="Untitled - Notepad", state="visible")
+
+        with patch.object(direct, "find_app_windows", return_value=[chatgpt]), \
+             patch.object(direct, "restore_window", return_value=True) as show, \
+             patch.object(direct, "is_minimized", return_value=True):
+            res = direct.run_window_command("Minimize ChatGPT", self.target, self.stop)
+            self.assertIn("ChatGPT", res)
+            show.assert_called_once_with(55, 6)
+
+        # Unmatched named app & bulk minimize fall through cleanly (None).
+        with patch.object(direct, "find_app_windows", return_value=[]):
+            self.assertIsNone(direct.run_window_command("Minimize ChatGPT", self.target, self.stop))
+        self.assertIsNone(direct.run_window_command("Minimize every single window", self.target, self.stop))
+
+        # Open YouTube when no browser is focused and none can be focused -> fall through (None).
+        self.exe = "notepad.exe"
+        self.target = (11, (99, "Notes - Notepad"))
+        with patch.object(direct, "find_app_windows", return_value=[]):
+            self.assertIsNone(direct.run_window_command("Open YouTube", self.target, self.stop))
+
+        # Close named app sends WM_CLOSE.
+        with patch.object(direct, "find_app_windows", return_value=[notepad]), \
+             patch.object(direct, "post_message", return_value=True) as post, \
+             patch.object(direct, "is_window", return_value=False):
+            res = direct.run_window_command("Close Notepad", self.target, self.stop)
+            self.assertIn("Closed", res)
+            post.assert_called_once_with(66, 0x0010, 0, 0)
+
+        # Fast-path Open Settings delegates to focus_or_launch_app.
+        with patch.object(direct, "focus_or_launch_app", return_value=(77, "Settings", False)) as fol:
+            res = direct.run_window_command("Open Settings", self.target, self.stop)
+            self.assertEqual(res, "Settings focused.")
+            fol.assert_called_once_with("Settings", self.stop)
+
+        # Risky apps must NOT bypass CuaRunner/DesktopActuator's risk gate.
+        with patch.object(direct, "focus_or_launch_app") as fol:
+            for cmd in ("Open PowerShell", "Open Command Prompt", "Open regedit", "Open Terminal"):
+                with self.subTest(cmd=cmd):
+                    self.assertIsNone(direct.run_window_command(cmd, self.target, self.stop))
+            fol.assert_not_called()
+
+        # Close YouTube / bulk close must NOT WM_CLOSE a browser window.
+        with patch.object(direct, "post_message") as post:
+            for cmd in ("Close YouTube", "Close all tabs", "Close chat"):
+                with self.subTest(cmd=cmd):
+                    self.assertIsNone(direct.run_window_command(cmd, self.target, self.stop))
+            post.assert_not_called()
+
+    def test_cua_browser_commands(self):
+        self.youtube_view()
+        self.enterContext(patch.object(direct, "WindowObserver", return_value=FakeObserver()))
+        run = lambda text: direct.run_window_command(text, self.target, self.stop)
+        self.assertIn("Brave", run("Open Brave browser"))
+        self.assertIn("YouTube", run("Go to YouTube."))
+        self.assertIn("YouTube", run("In Brave browser, go to YouTube"))
+        self.assertIn("results", run("Go to YouTube and search Drake on the already open tab"))
+        self.value.SetValue.assert_called_once_with("Drake")
+        self.keys.assert_called_once()
+        self.send.assert_not_called()
+        self.visit.assert_not_called()
+        self.assertIsNone(run("search"))
+        self.assertIsNone(run("Type Go to YouTube"))
+        self.assertIsNone(run("Type search for a Drake video and play it."))
+        self.url.Value = "https://example.org/"
+        self.assertIsNone(run("Go to YouTube and search Drake on the already open tab"))
+        self.visit.assert_not_called()
+
+    def test_cua_navigates_once(self):
+        self.youtube_view()
+        self.enterContext(patch.object(direct, "WindowObserver", return_value=FakeObserver()))
+        self.url.Value = "https://example.org/"
+        self.visit.side_effect = lambda *_: setattr(self.url, "Value", "https://www.youtube.com/")
+        direct.run_window_command("Go to YouTube.com", self.target, self.stop)
+        self.visit.assert_called_once_with(*self.target, "https://youtube.com", self.stop)
 
     def test_refresh(self):
         goals = self.plan("Refresh.")
@@ -164,6 +302,21 @@ class Commands(unittest.TestCase):
         self.keys.assert_called_once()
         invoke.Invoke.assert_called_once()
 
+    def test_cua_search_then_open_matching_video_once(self):
+        link = control(5, "Hyperlink", "Drake - Music video")
+        self.youtube_view([control(6, "Hyperlink", "Other artist"), link])
+        self.enterContext(patch.object(direct, "WindowObserver", return_value=FakeObserver()))
+        url = "https://www.youtube.com/watch?v=AbC_1234567"
+        link.GetValuePattern = lambda: Mock(Value=url)
+        invoke = Mock()
+        link.GetPattern = lambda _: invoke
+        invoke.Invoke.side_effect = lambda: setattr(self.url, "Value", url)
+        result = direct.run_window_command("Search for a Drake video and play it.", self.target, self.stop)
+        self.assertIn("video page", result)
+        self.value.SetValue.assert_called_once_with("Drake")
+        self.keys.assert_called_once()
+        invoke.Invoke.assert_called_once()
+
     def test_only_search(self):
         self.youtube_view()
         _, receipts = self.execute(self.plan("Search YouTube for Drake."))
@@ -250,3 +403,100 @@ class Commands(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.execute(self.plan("Search YouTube for Drake."))
         self.keys.assert_not_called()
+
+    def test_com_error_in_youtube_document_returns_none_and_proceeds_to_visit(self):
+        self.youtube_view()
+        self.enterContext(patch.object(direct, "WindowObserver", return_value=FakeObserver()))
+        com_err = OSError(-2147220991, "An event was unable to invoke any of the subscribers")
+        com_err.winerror = -2147220991
+        self.root.side_effect = com_err
+        with patch.object(live_youtube.time, "sleep"):
+            self.assertIsNone(live_youtube.document(7, lambda: None))
+        self.visit.side_effect = None
+        result = direct.run_window_command("Go to YouTube.", self.target, self.stop)
+        self.assertEqual(result, "YouTube opened.")
+        self.visit.assert_called_once_with(*self.target, "https://youtube.com", self.stop)
+
+    def test_browser_visit_accepts_autocomplete_and_falls_back_on_com_error(self):
+        self.youtube_view()
+        self.visit.side_effect = self.browser_visit
+        self.focus.return_value = self.address
+        address = Mock(Value="")
+        # Simulate Brave autocompleting https://x.com -> https://x.com/home immediately.
+        address.SetValue.side_effect = lambda _url: setattr(address, "Value", "https://x.com/home")
+        self.address.GetValuePattern = lambda: address
+        tabs = self.enterContext(patch.object(direct, "tab_count", return_value=1))
+
+        def press(goal, stop, require_focus):
+            key = goal.payload[1]
+            if key == "ctrl+t":
+                tabs.return_value = 2
+            elif key == "ctrl+l":
+                self.address.HasKeyboardFocus = True
+            elif key == "enter":
+                self.address.HasKeyboardFocus = False
+                address.Value = "https://x.com/home"
+
+        self.send.side_effect = press
+        # Must NOT raise "Address changed."!
+        direct.browser_visit(*self.target, "https://x.com", self.stop)
+        address.SetValue.assert_called_once_with("https://x.com")
+
+        # COM error on tab_count falls back cleanly to keyboard navigation (cua_keyboard).
+        com_err = OSError(-2147220991, "An event was unable to invoke any of the subscribers")
+        com_err.winerror = -2147220991
+        fake_mouse = Mock()
+        with patch.object(direct, "tab_count", side_effect=com_err), \
+             patch.object(direct, "Mouse", return_value=fake_mouse) as mouse_cls, \
+             patch.object(direct, "emit") as emit_mock:
+            direct.browser_visit(*self.target, "https://x.com", self.stop)
+            mouse_cls.assert_called_once()
+            self.assertEqual(mouse_cls.call_args.kwargs["bind_mode"], "cua_keyboard")
+            fake_mouse.type_text.assert_called_once_with("https://x.com")
+            self.assertTrue(emit_mock.called)
+
+    def test_refresh_aliases_go_to_app_and_site_aliases(self):
+        with patch.object(direct, "WindowObserver", return_value=FakeObserver()):
+            for phrase in ("refresh", "refresh page", "refresh the page", "refresh this page",
+                           "reload", "reload page", "reload the page", "reload this page"):
+                self.send.reset_mock()
+                self.assertIsNotNone(direct.run_window_command(phrase, self.target, self.stop), phrase)
+                self.send.assert_called_once()
+                self.assertEqual(self.send.call_args.args[0].payload, ("press", "ctrl+r", *self.target))
+
+        # Site aliases
+        self.assertEqual(direct.website("x"), "https://x.com")
+        self.assertEqual(direct.website("twitter"), "https://x.com")
+        self.assertEqual(direct.website("gmail"), "https://mail.google.com")
+        self.assertEqual(direct.website("github"), "https://github.com")
+        self.assertEqual(direct.website("reddit"), "https://reddit.com")
+        self.assertEqual(direct.website("chatgpt"), "https://chatgpt.com")
+        self.assertEqual(direct.website("google"), "https://google.com")
+
+        # "Go to <app>" fast-path & risk gate
+        with patch.object(direct, "focus_or_launch_app", return_value=(88, "Brave", False)) as fol:
+            self.assertEqual(direct.run_window_command("Go to Brave browser.", self.target, self.stop), "Brave focused.")
+            fol.assert_called_once_with("Brave browser", self.stop)
+        with patch.object(direct, "focus_or_launch_app") as fol:
+            self.assertIsNone(direct.run_window_command("Go to PowerShell", self.target, self.stop))
+            fol.assert_not_called()
+
+        # "in a new tab, go to <site>" and "go to <site> in a new tab"
+        with patch.object(direct, "run_routed", return_value=(None, ())) as route:
+            res1 = direct.run_window_command("in a new tab, go to x", self.target, self.stop)
+            self.assertEqual(res1, "Opened https://x.com in a new tab.")
+            self.assertEqual(route.call_args.args[0][0].payload[:2], ("browser_visit", "https://x.com"))
+            res2 = direct.run_window_command("go to github in a new tab", self.target, self.stop)
+            self.assertEqual(res2, "Opened https://github.com in a new tab.")
+            self.assertEqual(route.call_args.args[0][0].payload[:2], ("browser_visit", "https://github.com"))
+            res3 = direct.run_window_command("OK, open another tab and go to Twitter", self.target, self.stop)
+            self.assertEqual(res3, "Opened https://x.com in a new tab.")
+            self.assertEqual(route.call_args.args[0][0].payload[:2], ("browser_visit", "https://x.com"))
+
+        # Named refresh/reload (e.g. "refresh Twitter,") routes directly to Ctrl+R once.
+        with patch.object(direct, "WindowObserver", return_value=FakeObserver()):
+            self.send.reset_mock()
+            res_ref = direct.run_window_command("refresh Twitter,", self.target, self.stop)
+            self.assertIn("Refresh sent once", res_ref)
+            self.send.assert_called_once()
+            self.assertEqual(self.send.call_args.args[0].payload, ("press", "ctrl+r", *self.target))

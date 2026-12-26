@@ -17,6 +17,17 @@ except Exception:
     InferenceJob = None
 
 
+_TRANSIENT_WINERRORS = frozenset({10053, 10054, 10057, 10058})
+
+
+def _is_transient_conn_error(exc: BaseException) -> bool:
+    if isinstance(exc, (http.client.HTTPException, http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+        return True
+    if isinstance(exc, OSError) and getattr(exc, "winerror", None) in _TRANSIENT_WINERRORS:
+        return True
+    return False
+
+
 def _attach_job(process):
     if InferenceJob is None or not hasattr(process, "_handle"):
         return None
@@ -28,7 +39,10 @@ def _attach_job(process):
 
 def _build_args(root, port, key, model, context=4096, cache="f16", *,
                 mmproj=None, lora=None, no_mmproj_offload=False,
-                cache_ram=0, reasoning="off"):
+                cache_ram=0, reasoning="off",
+                batch_size=256, ubatch_size=256,
+                image_min_tokens=None, image_max_tokens=None,
+                mtmd_batch_max_tokens=None, jinja=True):
     args = [
         str(root / "llama-server.exe"),
         "--offline",
@@ -54,9 +68,9 @@ def _build_args(root, port, key, model, context=4096, cache="f16", *,
         "-c",
         str(context),
         "-b",
-        "256",
+        str(int(batch_size)),
         "-ub",
-        "256",
+        str(int(ubatch_size)),
         "-fa",
         "on",
         "-ctk",
@@ -68,10 +82,18 @@ def _build_args(root, port, key, model, context=4096, cache="f16", *,
         "--reasoning",
         str(reasoning),
     ]
+    if jinja:
+        args.append("--jinja")
     if mmproj is not None:
         args.extend(["--mmproj", str(mmproj)])
         if no_mmproj_offload:
             args.append("--no-mmproj-offload")
+        if image_min_tokens is not None:
+            args.extend(["--image-min-tokens", str(int(image_min_tokens))])
+        if image_max_tokens is not None:
+            args.extend(["--image-max-tokens", str(int(image_max_tokens))])
+        if mtmd_batch_max_tokens is not None:
+            args.extend(["--mtmd-batch-max-tokens", str(int(mtmd_batch_max_tokens))])
     if lora is not None:
         args.extend(["--lora", str(lora)])
     return args
@@ -178,12 +200,11 @@ class LocalLlamaClient:
                     if resp.status != 200 and data is not None:
                         raise ValueError(body)
                     return body
-                except (http.client.HTTPException, BrokenPipeError, ConnectionResetError):
+                except Exception as exc:
                     self._drop_conn()
-                    if attempt == 1:
-                        raise
-                except Exception:
-                    self._drop_conn()
+                    if _is_transient_conn_error(exc) and attempt == 0:
+                        self._ensure_alive()
+                        continue
                     raise
                 finally:
                     with self._active_lock:
@@ -262,12 +283,11 @@ class LocalLlamaClient:
                         "ttft_ms": round((first_token_at - started) * 1000, 2) if first_token_at else None,
                         "total_ms": round((time.perf_counter() - started) * 1000, 2),
                     }
-                except (http.client.HTTPException, BrokenPipeError, ConnectionResetError):
+                except Exception as exc:
                     self._drop_conn()
-                    if attempt == 1 or parts:
-                        raise
-                except Exception:
-                    self._drop_conn()
+                    if _is_transient_conn_error(exc) and attempt == 0 and not parts and not (stop is not None and stop.is_set()):
+                        self._ensure_alive()
+                        continue
                     raise
                 finally:
                     with self._active_lock:
@@ -283,7 +303,10 @@ class LocalLlamaClient:
 @contextmanager
 def worker(model, context=4096, cache="f16", *, shutdown=None,
            mmproj=None, lora=None, no_mmproj_offload=False,
-           cache_ram=0, reasoning="off"):
+           cache_ram=0, reasoning="off",
+           batch_size=256, ubatch_size=256,
+           image_min_tokens=None, image_max_tokens=None,
+           mtmd_batch_max_tokens=None, jinja=True):
     root = Path.home() / "AppData/Local/Programs/Ollama/lib/ollama"
     cuda = root / "cuda_v12"
     env = dict(
@@ -299,6 +322,9 @@ def worker(model, context=4096, cache="f16", *, shutdown=None,
         root, port, key, model, context=context, cache=cache,
         mmproj=mmproj, lora=lora, no_mmproj_offload=no_mmproj_offload,
         cache_ram=cache_ram, reasoning=reasoning,
+        batch_size=batch_size, ubatch_size=ubatch_size,
+        image_min_tokens=image_min_tokens, image_max_tokens=image_max_tokens,
+        mtmd_batch_max_tokens=mtmd_batch_max_tokens, jinja=jinja,
     )
     start = time.perf_counter()
     with tempfile.TemporaryFile() as log:

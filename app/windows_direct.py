@@ -12,10 +12,12 @@ from difflib import SequenceMatcher
 import os
 import re
 import subprocess
+import threading
 import time
 from pathlib import Path
 import psutil
 from app.local_voice import strip_lead, WINDOW_COMMAND
+from app.quick_commands import quick_command
 
 import uiautomation as u
 from app import decision_router
@@ -26,16 +28,19 @@ from app.native_plan import Goal, FLASH, language_steps
 from app.windows_observer import (Snapshot, WindowObserver, capture_target, editor_text, executable,
                               is_visible, next_window,
                               is_minimized, is_window, observe, tab_count)
+from app.windows_focus import find_app_windows, focus_or_launch_app, focus_window, safe_identity
+from app.window_cloak import minimize_all_debug_windows
 from app.windows_mouse import (Mouse, Input, KeyboardInput, MouseInput, Payload, emit,
                            foreground, identity, user, api, w)
 
 activate = api(user, "SetForegroundWindow", w.BOOL, w.HWND)
 top_window = api(user, "GetTopWindow", w.HWND, w.HWND)
 restore_window = api(user, "ShowWindowAsync", w.BOOL, w.HWND, w.INT)
+is_maximized = api(user, "IsZoomed", w.BOOL, w.HWND)
 KEYS = {"enter":13, "tab":9, "escape":27, "space":32, "backspace":8,
         "up":38, "down":40, "left":37, "right":39, "home":36, "end":35,
         "delete":46, "page up":33, "page down":34}
-MODS = {"control":17, "ctrl":17, "shift":16, "alt":18, "windows":91}
+MODS = {"control":17, "ctrl":17, "shift":16, "alt":18, "windows":91, "win":91}
 
 
 def chord(text):
@@ -75,6 +80,22 @@ def installed_apps():
 BROWSERS = {"brave":"brave.exe","google chrome":"chrome.exe","microsoft edge":"msedge.exe",
             "firefox":"firefox.exe","mozilla firefox":"firefox.exe","vivaldi":"vivaldi.exe",
             "opera":"opera.exe"}
+_PRIVATE_WINDOW_SHORTCUT = {
+    "brave.exe": "ctrl+shift+n",
+    "chrome.exe": "ctrl+shift+n",
+    "msedge.exe": "ctrl+shift+n",
+    "opera.exe": "ctrl+shift+n",
+    "vivaldi.exe": "ctrl+shift+n",
+    "firefox.exe": "ctrl+shift+p",
+}
+_BROWSER_DISPLAY = {
+    "brave.exe": "Brave",
+    "chrome.exe": "Chrome",
+    "msedge.exe": "Edge",
+    "firefox.exe": "Firefox",
+    "vivaldi.exe": "Vivaldi",
+    "opera.exe": "Opera",
+}
 
 
 def pinned_browser():
@@ -129,11 +150,46 @@ def app_id(name):
     return ranked[0][1:]
 
 
+SITE_ALIASES = {
+    "x": "x.com",
+    "twitter": "x.com",
+    "youtube": "youtube.com",
+    "gmail": "mail.google.com",
+    "github": "github.com",
+    "reddit": "reddit.com",
+    "chatgpt": "chatgpt.com",
+    "google": "google.com",
+}
+
+
 def website(name):
-    host = re.sub(r" dot ", ".", name.casefold()).removeprefix("https://").removesuffix("/")
+    raw = re.sub(r" dot ", ".", name.strip().casefold()).removeprefix("https://").removeprefix("http://").removesuffix("/")
+    host = SITE_ALIASES.get(raw, raw)
     if len(host)>253 or not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}",host):
         raise ValueError("Say a website hostname like x.com.")
     return "https://"+host
+
+
+def _host_matches(url_text, expected_hostname):
+    """True when url_text resolves to expected_hostname (ignoring scheme, www., and path/query)."""
+    from urllib.parse import urlsplit
+    raw = (url_text or "").strip()
+    if not raw:
+        return False
+    parsed = urlsplit(raw if "://" in raw else "https://" + raw)
+    got = (parsed.hostname or "").casefold().removeprefix("www.")
+    want = (expected_hostname or "").casefold().removeprefix("www.")
+    return bool(got and want and got == want)
+
+
+def _safe_youtube_doc(hwnd, check):
+    from app import live_youtube
+    try:
+        return live_youtube.document(hwnd, check)
+    except Exception as exc:
+        if live_youtube._is_com_error(exc):
+            return None
+        raise
 
 
 KNOWN_EXES = {**BROWSERS, "notepad":"notepad.exe", "whatsapp":"whatsapp.exe", "paint":"mspaint.exe"}
@@ -160,22 +216,860 @@ SEPARATOR = re.compile(
     r"make|create|start|add|append|close|new tab|write)\b))(?:(?:um|uh|please)[, ]+)*",re.I)
 
 
-def run_window_command(text, target, stop, *, turn=None, epoch=0, typed=False):
-    """Handle a single window request before starting a visual policy turn."""
-    clean = strip_lead(text)
-    if not WINDOW_COMMAND.fullmatch(clean) or SEPARATOR.search(clean):
+def _hwnd_pid(hwnd):
+    if not hwnd:
+        return 0
+    try:
+        return int(identity(hwnd)[0])
+    except RuntimeError:
+        try:
+            return int(safe_identity(hwnd)[0])
+        except RuntimeError:
+            return 0
+
+
+def _activate_if_self(target, stop):
+    # Our own task panel can sit in front of the user's target in BOTH typed and voice modes.
+    if target and not stop.is_set() and _hwnd_pid(foreground()) == os.getpid():
+        focus_window(target[0], stop)
+
+
+def _find_unique_window(name, *, max_tier=2):
+    try:
+        matches = find_app_windows(name, max_tier=max_tier)
+    except TypeError:
+        matches = find_app_windows(name)
+    if not matches:
         return None
-    goals = direct_plan(clean, target)
-    # A typed request can leave our own panel in front of the captured app.
-    # Never steal focus from another app or rebind to a new target.
-    if typed and not stop.is_set() and identity(foreground())[0] == os.getpid():
-        activate(target[0])
-    _, receipts = run_routed(goals, stop, lambda *_: None, turn=turn, epoch=epoch)
-    if goals[0].payload[0] == "refresh":
+    if len(matches) == 1:
+        return matches[0]
+    if matches[0].state == "focused":
+        return matches[0]
+    return None
+
+
+def _try_focus_any_browser(stop):
+    for browser_name in ("brave", "google chrome", "microsoft edge", "firefox"):
+        win = _find_unique_window(browser_name)
+        if win and focus_window(win.hwnd, stop):
+            try:
+                bound = identity(win.hwnd)[:2]
+            except RuntimeError:
+                continue
+            return win.hwnd, bound
+    return None
+
+
+def _resolve_browser_for_incognito(browser_name, target, stop):
+    """Focus or launch a supported browser window for opening a private/incognito window."""
+    if browser_name:
+        canonical = app_query(browser_name)
+        win = _find_unique_window(canonical)
+        if win and focus_window(win.hwnd, stop):
+            try:
+                return win.hwnd, identity(win.hwnd)[:2]
+            except RuntimeError:
+                pass
+        try:
+            hwnd, _resolved, _launched = focus_or_launch_app(canonical, stop)
+            if hwnd:
+                return hwnd, identity(hwnd)[:2]
+        except (ValueError, OSError, RuntimeError):
+            return None
+        return None
+
+    # No browser explicitly named: prefer focused/target browser -> any open browser -> pinned browser.
+    eff_target = _refresh_external_target(target)
+    if eff_target and executable(eff_target[1]) in BROWSERS.values():
+        _activate_if_self(eff_target, stop)
+        try:
+            return eff_target[0], identity(eff_target[0])[:2]
+        except RuntimeError:
+            return eff_target
+
+    open_browser = _try_focus_any_browser(stop)
+    if open_browser is not None:
+        return open_browser
+
+    try:
+        pinned = pinned_browser()
+    except ValueError:
+        pinned = ""
+    for candidate in ([pinned] if pinned else []) + ["brave", "google chrome", "microsoft edge", "firefox"]:
+        try:
+            hwnd, _resolved, _launched = focus_or_launch_app(candidate, stop)
+            if hwnd:
+                bound = identity(hwnd)[:2]
+                if executable(bound) in BROWSERS.values():
+                    return hwnd, bound
+        except (ValueError, OSError, RuntimeError):
+            continue
+    return None
+
+
+def _open_incognito_window(hwnd, bound, stop, *, tor=False):
+    """Send the exact browser private/incognito window shortcut and wait for the new window."""
+    exe = executable(bound)
+    shortcut = "alt+shift+n" if (tor and exe == "brave.exe") else _PRIVATE_WINDOW_SHORTCUT.get(exe)
+    if not shortcut:
+        raise RuntimeError("Focus a supported browser to open an incognito window.")
+    if foreground() != hwnd:
+        focus_window(hwnd, stop)
+    try:
+        fresh_bound = identity(hwnd)[:2]
+    except RuntimeError:
+        fresh_bound = bound
+    before_hwnd = foreground()
+    before_wins = app_windows(exe)
+    run_direct(Goal("Windows", "Incognito window", ("press", shortcut, hwnd, fresh_bound)), stop, require_focus=True)
+
+    def _private_appeared():
+        fg = foreground()
+        if fg and fg != before_hwnd:
+            match = app_binding(fg, exe)
+            if match:
+                return match
+        new_wins = app_windows(exe) - before_wins
+        if new_wins:
+            cand = next(iter(new_wins))
+            match = app_binding(cand, exe)
+            if match:
+                return match
+        return None
+
+    try:
+        new_hwnd, new_bound = observe(_private_appeared, stop, "Incognito window not confirmed.", 2.2)
+        if foreground() != new_hwnd:
+            focus_window(new_hwnd, stop)
+        return new_hwnd, new_bound, True
+    except RuntimeError:
+        if stop.is_set():
+            raise
+        return hwnd, fresh_bound, False
+
+
+_INCOGNITO_BROWSER_PAT = r"(?:brave(?: browser)?|google chrome|chrome|microsoft edge|edge|mozilla firefox|firefox|vivaldi|opera)"
+_INCOGNITO_PHRASE_PAT = (
+    r"(?:(?:a|an|the)\s+)?(?:new\s+)?"
+    r"(?:incognito(?:\s+(?:tab|window|mode|browser))?|"
+    r"private\s+(?:tab|window|browsing|mode)(?:\s+with\s+tor)?|"
+    r"in ?private(?:\s+(?:tab|window|browsing|mode))?|"
+    r"tor\s+(?:window|tab))"
+)
+
+
+def _parse_incognito_request(single):
+    """Parse standalone, named-browser, or incognito+URL commands.
+
+    Returns ``(browser_name, site_raw, tor)`` or ``None`` if not a pure incognito command.
+    """
+    alias_alt = "|".join(re.escape(k) for k in sorted(SITE_ALIASES, key=len, reverse=True))
+    host_pat = rf"(?:https?://)?(?:[a-z0-9-]+(?:(?:\.| dot )[a-z0-9-]+)+/?|{alias_alt})"
+
+    # 1. "open <site> in incognito [in <browser>]" / "go to <site> in a private window"
+    m = re.fullmatch(
+        rf"(?:in (?P<b1>{_INCOGNITO_BROWSER_PAT})[, ]+)?"
+        rf"(?:open|go to|visit|navigate to|load)\s+(?P<site>{host_pat})\s+"
+        rf"(?:in|on)\s+(?P<priv>{_INCOGNITO_PHRASE_PAT})"
+        rf"(?:\s+(?:in|on)\s+(?P<b2>{_INCOGNITO_BROWSER_PAT}))?",
+        single,
+    )
+    if m:
+        tor = "tor" in (m.group("priv") or "")
+        return (m.group("b1") or m.group("b2") or ""), m.group("site"), tor
+
+    # 2. "open an incognito tab [in <browser>] and go to <site>" / "open incognito to <site>"
+    m = re.fullmatch(
+        rf"(?:in (?P<b1>{_INCOGNITO_BROWSER_PAT})[, ]+)?"
+        rf"(?:open|launch|start|create)\s+(?P<priv>{_INCOGNITO_PHRASE_PAT})"
+        rf"(?:\s+(?:in|on)\s+(?P<b2>{_INCOGNITO_BROWSER_PAT}))?"
+        rf"(?:\s*(?:and(?:\s+then)?|,)\s*(?:go to|open|visit|navigate to|load)|\s+to)\s+"
+        rf"(?P<site>{host_pat})",
+        single,
+    )
+    if m:
+        tor = "tor" in (m.group("priv") or "")
+        return (m.group("b1") or m.group("b2") or ""), m.group("site"), tor
+
+    # 3. "open <browser> incognito [and go to <site>]"
+    m = re.fullmatch(
+        rf"(?:open|launch|start)\s+(?P<b1>{_INCOGNITO_BROWSER_PAT})\s+"
+        rf"(?:in\s+)?(?P<priv>(?:incognito|private|in ?private)(?:\s+(?:mode|window|tab))?)"
+        rf"(?:\s*(?:and(?:\s+then)?|,)\s*(?:go to|open|visit|navigate to|load)\s+(?P<site>{host_pat}))?",
+        single,
+    )
+    if m:
+        return m.group("b1"), (m.group("site") or ""), False
+
+    # 4. Standalone / named-browser incognito: "open an incognito tab [in Brave]" / "new private window"
+    m = re.fullmatch(
+        rf"(?:in (?P<b1>{_INCOGNITO_BROWSER_PAT})[, ]+)?"
+        rf"(?:(?:open|launch|start|create)\s+)?(?P<priv>{_INCOGNITO_PHRASE_PAT})"
+        rf"(?:\s+(?:in|on)\s+(?P<b2>{_INCOGNITO_BROWSER_PAT}))?",
+        single,
+    )
+    if m:
+        tor = "tor" in (m.group("priv") or "")
+        return (m.group("b1") or m.group("b2") or ""), "", tor
+
+    return None
+
+
+def _try_incognito_command(single, target, stop):
+    """Deterministically open an incognito/private browser window (and optional site) at Tier-0."""
+    parsed = _parse_incognito_request(single)
+    if parsed is None:
+        return None
+    browser_name, site_raw, tor = parsed
+    if stop.is_set():
+        raise RuntimeError("Stopped.")
+    resolved_browser = _resolve_browser_for_incognito(browser_name, target, stop)
+    if resolved_browser is None:
+        return None
+    hwnd, bound = resolved_browser
+    exe = executable(bound)
+    label = _BROWSER_DISPLAY.get(exe, browser_name or "browser")
+    try:
+        new_hwnd, new_bound, _confirmed = _open_incognito_window(hwnd, bound, stop, tor=tor)
+    except (ValueError, RuntimeError):
+        if stop.is_set():
+            raise
+        return None
+    if site_raw:
+        try:
+            address = website(site_raw)
+        except ValueError:
+            return f"Opened incognito window in {label}."
+        try:
+            _keyboard_fallback_navigate(new_hwnd, new_bound, address, stop, need_new_tab=False)
+            return f"Opened {address} in an incognito window."
+        except RuntimeError:
+            if stop.is_set():
+                raise
+            return f"Opened incognito window in {label}."
+    kind_label = "Tor private window" if tor else "incognito window"
+    return f"Opened {kind_label} in {label}."
+
+
+def compute_scroll_point(rect, scroll_target, *, cursor_pos=None):
+    """Compute a HUD-safe screen pixel point inside ``rect`` for ``scroll_target``."""
+    from app.window_cloak import window_at_point
+
+    left, top, right, bottom = rect
+    w_px = max(1, right - left)
+    h_px = max(1, bottom - top)
+    min_x, max_x = left + min(16, w_px // 4), right - min(16, w_px // 4)
+    min_y, max_y = top + min(48, h_px // 4), bottom - min(16, h_px // 4)
+    if max_x < min_x:
+        min_x = max_x = (left + right) // 2
+    if max_y < min_y:
+        min_y = max_y = (top + bottom) // 2
+
+    def _clamp(px, py):
+        return max(min_x, min(max_x, int(px))), max(min_y, min(max_y, int(py)))
+
+    if getattr(scroll_target, "use_cursor", False) and cursor_pos is not None:
+        cx, cy = int(cursor_pos[0]), int(cursor_pos[1])
+        if min_x <= cx <= max_x and min_y <= cy <= max_y:
+            try:
+                _rh, role = window_at_point(cx, cy)
+            except Exception:
+                role = None
+            if role not in ("hud", "own"):
+                return cx, cy
+
+    fx = float(getattr(scroll_target, "fx", 0.50))
+    fy = float(getattr(scroll_target, "fy", 0.52))
+    px, py = _clamp(left + round(fx * w_px), top + round(fy * h_px))
+    try:
+        _rh, role = window_at_point(px, py)
+    except Exception:
+        role = None
+    if role in ("hud", "own"):
+        # Shift vertically away from our floating HUD while preserving the target horizontal pane.
+        for alt_fy in (0.36, 0.26, 0.68, 0.20, 0.78):
+            cand_x, cand_y = _clamp(left + round(fx * w_px), top + round(alt_fy * h_px))
+            try:
+                _rh2, role2 = window_at_point(cand_x, cand_y)
+            except Exception:
+                role2 = None
+            if role2 not in ("hud", "own"):
+                return cand_x, cand_y
+    return px, py
+
+
+def execute_scroll_burst(
+    scroll_cmd,
+    scroll_target,
+    target,
+    stop,
+    *,
+    speed_scale=1.0,
+    continuous_step=False,
+    pointer_callback=None,
+):
+    """Execute one smooth, section-targeted wheel/key scroll burst against ``target``."""
+    from app.scroll_profiles import ease_wheel_deltas, select_scroll_profile
+    from app.windows_mouse import cursor as read_cursor
+
+    if stop.is_set():
+        raise RuntimeError("Stopped.")
+    eff_target = _refresh_external_target(target)
+    if eff_target is None:
+        return None
+    hwnd, bound = eff_target
+    _activate_if_self(eff_target, stop)
+    if stop.is_set():
+        raise RuntimeError("Stopped.")
+    try:
+        full_id = identity(hwnd)
+    except RuntimeError:
+        return None
+    rect = full_id[2]
+    exe = executable(bound)
+    title = bound[1] if len(bound) > 1 else ""
+    direction = "up" if (scroll_cmd.direction or "").casefold() == "up" else "down"
+
+    try:
+        cur_pt = read_cursor()
+    except Exception:
+        cur_pt = None
+    px, py = compute_scroll_point(rect, scroll_target, cursor_pos=cur_pt)
+    norm_x = max(0, min(1000, round(float(scroll_target.fx) * 1000)))
+
+    eff_intensity = float(scroll_cmd.intensity or 1.0) * float(speed_scale or 1.0)
+    profile = select_scroll_profile(
+        app_exe=exe,
+        window_title=title,
+        norm_x=norm_x,
+        direction=direction,
+        section=scroll_target.section,
+        intensity_override=eff_intensity,
+    )
+
+    if pointer_callback is not None:
+        try:
+            pointer_callback("aim", (px, py))
+            pointer_callback("status", f"Scrolling {direction}")
+        except Exception:
+            pass
+
+    mouse = Mouse(hwnd, stop, time.monotonic() + 4.0, cursor_tolerance_px=5, bind_mode="cua_pointer")
+    if profile.mode == "key" and profile.key:
+        keys = chord(profile.key)
+        events = [
+            Input(1, Payload(key=KeyboardInput(key=k, flags=f)))
+            for f, seq in ((0, keys), (2, reversed(keys)))
+            for k in seq
+        ]
+        mouse.check()
+        emit(*events)
+        return profile
+
+    mouse.glide((px, py))
+    if continuous_step:
+        base_notches = 2 if profile.name == "chat_sidebar" else 3
+        notches = max(1, min(10, round(base_notches * max(0.4, min(2.5, float(speed_scale or 1.0))))))
+        steps = min(4, max(2, notches))
+        interval_ms = 18
+    else:
+        notches = profile.total_notches
+        steps = profile.steps
+        interval_ms = profile.interval_ms
+
+    total_delta = notches * (120 if direction == "up" else -120)
+    deltas = ease_wheel_deltas(total_delta, steps)
+    for idx, delta in enumerate(deltas):
+        if stop.is_set():
+            raise RuntimeError("Stopped.")
+        mouse.check(mouse.last)
+        emit(Input(0, Payload(mouse=MouseInput(data=int(delta) & 0xFFFFFFFF, flags=0x0800))))
+        if idx + 1 < len(deltas) and interval_ms > 0:
+            if stop.wait(interval_ms / 1000.0):
+                raise RuntimeError("Stopped.")
+    return profile
+
+
+def _browser_command(clean, target, stop, *, turn, epoch, typed):
+    """Bind common single goals before allowing free-form desktop actions."""
+    from app import live_youtube
+
+    text = clean.rstrip(".!? ")
+    key = text.casefold()
+    if key in ("search", "search for", "search youtube", "search youtube for"):
+        raise ValueError("What should I search for?")
+    launch = re.fullmatch(r"(?:open|launch|start) (brave(?: browser)?|whats ?app)", key)
+    brave = re.match(r"in brave(?: browser)?,? +", key)
+    if brave:
+        text = text[brave.end():]
+    existing = re.search(r" (?:in|on) the (?:already )?open tab$", text, re.I)
+    if existing:
+        text = text[:existing.start()]
+    new_tab_prefix = re.match(r"in a new tab[, ]+", text, re.I)
+    new_tab_suffix = re.search(r" in a new tab$", text, re.I)
+    want_new_tab = bool(new_tab_prefix or new_tab_suffix)
+    if new_tab_prefix:
+        text = text[new_tab_prefix.end():]
+    if new_tab_suffix:
+        text = text[:new_tab_suffix.start()]
+    visit = re.fullmatch(r"(?:go to|open|visit|navigate to) (?:(another|a new) tab of )?(?:www\.)?you ?tube(?:\.com)?", text, re.I)
+    search = None
+    if not launch and not visit:
+        if not re.match(r"(?:search |(?:go to|open|visit|on) (?:www\.)?you ?tube\b)", text, re.I):
+            return None
+        play = re.search(r" and (?:then )?(?:play|watch) it$", text, re.I)
+        search = live_youtube.parse(text[:play.start()] if play else text)
+        if not search:
+            return None
+        if play:
+            video = re.fullmatch(r"(?:a |the )?(.+?)(?:['’]s)? videos?", search.query, re.I)
+            query = video[1] if video else search.query
+            search = live_youtube.Search(query, True, search.explicit_site)
+    if stop.is_set():
+        raise RuntimeError("Stopped.")
+    _activate_if_self(target, stop)
+
+    def execute(goal):
+        _, receipts = run_routed((goal,), stop, lambda *_: None, turn=turn, epoch=epoch)
+        if receipts[0].status != "verified":
+            raise RuntimeError("Action unverified. Check the window.")
+
+    if launch:
+        name = app_query(launch[1])
+        expected = KNOWN_EXES[name]
+        active = foreground()
+        if not app_binding(active, expected):
+            windows = app_windows(expected)
+            if len(windows) > 1:
+                return None
+            if windows:
+                hwnd = next(iter(windows))
+                execute(Goal("Windows", "Focus "+name, ("focus", "", hwnd, identity(hwnd)[:2])))
+            else:
+                try:
+                    app = window_goal("open", name)
+                except ValueError:
+                    return None
+                if app_query(app.payload[2]) != name:
+                    return None
+                execute(Goal("Windows", "Open "+name, ("open", app.payload[1], name)))
+        if not app_binding(foreground(), expected):
+            raise RuntimeError("App focus not confirmed.")
+        return ("Brave" if name == "brave" else "WhatsApp")+" focused."
+
+    def check():
+        if (stop.is_set() or not target or foreground() != target[0]
+                or identity(target[0])[:2] != target[1]):
+            raise RuntimeError("Browser focus changed.")
+    if not target or executable(target[1]) not in BROWSERS.values():
+        if existing:
+            raise RuntimeError("Focus a browser first.")
+        if brave:
+            win = _find_unique_window("brave")
+            if win and focus_window(win.hwnd, stop):
+                target = (win.hwnd, identity(win.hwnd)[:2])
+            else:
+                return None
+        elif visit or (search and search.explicit_site):
+            focused_browser = _try_focus_any_browser(stop)
+            if focused_browser is None:
+                return None
+            target = focused_browser
+        else:
+            return None
+    check()
+    if brave and executable(target[1]) != "brave.exe":
+        raise RuntimeError("Focus Brave first.")
+    if visit:
+        if not visit[1] and not want_new_tab and _safe_youtube_doc(target[0], check):
+            return "YouTube already open."
+        if existing:
+            raise RuntimeError("YouTube is not confirmed in the current tab.")
+        execute(Goal("Windows", "YouTube", ("browser_visit", "https://youtube.com", *target)))
+        return "YouTube opened."
+    if existing:
+        search = live_youtube.Search(search.query, search.play, False)
+    if not search.explicit_site and not existing and not _safe_youtube_doc(target[0], check):
+        return None
+    execute(Goal("Windows", "YouTube search", ("youtube", search, *target)))
+    return "YouTube video page verified." if search.play else "YouTube results verified."
+
+
+def _try_close_named_app(clean, stop):
+    m = re.fullmatch(r"close (?:the |my )?(.+?)(?:[, ]+please)?[.!?]*", clean, re.I)
+    if not m:
+        return None
+    name = m[1].strip()
+    if re.fullmatch(r"(?:this|it|window|tab|current window|active window|top window|foreground window|this window|this tab)", name, re.I):
+        return None
+    if re.search(r"\b(?:tab|tabs|chat|conversation|menu|popup|dialog|panel|all|every|other)\b", name, re.I):
+        return None
+    if SEPARATOR.search(clean) or re.search(r"\b(?:and|then)\b", name, re.I):
+        return None
+    # Restrict WM_CLOSE to Tier 0 (exe/alias) or Tier 1 (exact title) matches only.
+    win = _find_unique_window(name, max_tier=1)
+    if win is None:
+        return None
+    if stop.is_set():
+        raise RuntimeError("Stopped.")
+    if _hwnd_pid(win.hwnd) == os.getpid():
+        raise RuntimeError("Cannot close AakashDive UI.")
+    if not post_message(win.hwnd, 0x0010, 0, 0):
+        return None
+    try:
+        observe(lambda: not is_window(win.hwnd), stop, "Close requested. Check for a save prompt.", 1.2)
+    except RuntimeError as exc:
+        if stop.is_set():
+            raise
+        return f"Close requested for {win.title or name}. {exc}"
+    return f"Closed {win.title or name}."
+
+
+def _try_open_installed_app(clean, stop):
+    if SEPARATOR.search(clean):
+        return None
+    m = re.fullmatch(r"(?:open|launch|start|switch to|go to) (?:the |my )?(.+?)(?:[, ]+please)?[.!?]*", clean, re.I)
+    if not m:
+        return None
+    name = m[1].strip()
+    low = name.casefold()
+    # Skip URLs, generic targets, browser tabs, chats, and multi-clause commands.
+    if (
+        re.search(r"https?://|\.[a-z]{2,}\b| dot ", low)
+        or re.search(r"\b(?:and|then|tab|chat|conversation|link|item|youtube|note|node)\b", low)
+        or "," in name
+        or ";" in name
+    ):
+        return None
+    # Never bypass CuaRunner/DesktopActuator's risk gate for shells/admin tools.
+    from cua_protocol import AgentAction, is_risky_action
+    if is_risky_action(AgentAction("open", text=name)) is not None:
+        return None
+    if stop.is_set():
+        raise RuntimeError("Stopped.")
+    try:
+        _hwnd, resolved, launched = focus_or_launch_app(name, stop)
+    except (ValueError, OSError):
+        return None
+    return f"{resolved} {'opened' if launched else 'focused'}."
+
+
+def _refresh_external_target(target):
+    """Return `target` if valid external window, else refresh to current foreground target."""
+    if target and target[1] and target[1][0] != os.getpid():
+        try:
+            if identity(target[0])[:2] == target[1]:
+                return target
+        except RuntimeError:
+            pass
+    try:
+        live = capture_target()
+        if live and live[1] and live[1][0] != os.getpid():
+            return live
+    except Exception:
+        pass
+    return None
+
+
+_TIER0_SCANNER = None
+_TIER0_SCANNER_LOCK = threading.Lock()
+
+
+def _get_tier0_scanner():
+    global _TIER0_SCANNER
+    with _TIER0_SCANNER_LOCK:
+        if _TIER0_SCANNER is None:
+            from app.desktop_perception import BoundedUiaScanner
+            _TIER0_SCANNER = BoundedUiaScanner(max_nodes=48, budget_s=0.18)
+        return _TIER0_SCANNER
+
+
+def _try_direct_uia_click(clean, target, stop, scanner=None):
+    """Tier-0 instant click when a single unambiguous non-risky UIA control matches."""
+    m = re.fullmatch(r"click (?:on )?(?:the )?(.+?)(?: (?:button|tab|link|menu item))?(?:[, ]+please)?[.!?]*", clean, re.I)
+    if not m or SEPARATOR.search(clean) or re.search(r"\b(?:and|then)\b", m[1], re.I):
+        return None
+    label = m[1].strip()
+    if len(label) < 2 or len(label) > 48:
+        return None
+    eff_target = _refresh_external_target(target)
+    if not eff_target:
+        return None
+    from cua_protocol import AgentAction, is_risky_action
+    if is_risky_action(AgentAction("click", text=label)) is not None:
+        return None
+    try:
+        from app.desktop_perception import primary_monitor_rect
+        from cua_protocol import AgentObservation
+        hwnd = eff_target[0]
+        rect = primary_monitor_rect(hwnd)
+        eff_scanner = scanner if scanner is not None else _get_tier0_scanner()
+        nodes = eff_scanner.scan(hwnd, rect)
+        label_cf = label.casefold()
+        matches = [n for n in nodes if (n.name or "").strip().casefold() == label_cf]
+        if len(matches) != 1:
+            return None
+        node = matches[0]
+        obs = AgentObservation(
+            turn_id="tier0", epoch=0, step=1, max_steps=1, goal=clean,
+            app_exe="", window_title=eff_target[1][1] or "", cursor_norm=(500, 500),
+            nodes=nodes, hwnd=hwnd,
+        )
+        if is_risky_action(AgentAction("click", target_id=node.id, text=node.name), obs) is not None:
+            return None
+        ok, _detail = eff_scanner.try_invoke_node(node, obs)
+        if ok:
+            return f"Clicked {node.name}."
+    except Exception:
+        if stop.is_set():
+            raise
+    return None
+
+
+def _is_uia_com_error(exc: BaseException) -> bool:
+    try:
+        from app import live_youtube
+        if live_youtube._is_com_error(exc):
+            return True
+    except Exception:
+        pass
+    msg = str(exc).casefold()
+    return (
+        "comerror" in type(exc).__name__.casefold()
+        or "-2147220991" in msg
+        or "unable to invoke any of the subscribers" in msg
+    )
+
+
+def run_window_command(
+    text,
+    target,
+    stop,
+    *,
+    turn=None,
+    epoch=0,
+    typed=False,
+    scanner=None,
+    scroll_session=None,
+    pointer_callback=None,
+):
+    """Handle a single window request before starting a visual policy turn."""
+    try:
+        return _run_window_command_impl(
+            text,
+            target,
+            stop,
+            turn=turn,
+            epoch=epoch,
+            typed=typed,
+            scanner=scanner,
+            scroll_session=scroll_session,
+            pointer_callback=pointer_callback,
+        )
+    except Exception as exc:
+        if stop.is_set():
+            raise
+        if _is_uia_com_error(exc):
+            return None
+        raise
+
+
+def _run_window_command_impl(
+    text,
+    target,
+    stop,
+    *,
+    turn=None,
+    epoch=0,
+    typed=False,
+    scanner=None,
+    scroll_session=None,
+    pointer_callback=None,
+):
+    clean = strip_lead(text)
+    single = re.sub(r"(?:[, ]+please)?[.!?,]*$", "", clean, flags=re.I).casefold()
+    # Debugger UI is never killable by the agent: at best minimize it.
+    if re.fullmatch(
+        r"(?:minimi[sz]e|hide|close|dismiss|kill|exit|shut down)\s+(?:the\s+|my\s+)?(?:debug(?:ger)?|activity)(?:\s+(?:ui|window|panel|log|logs))?",
+        single,
+    ):
+        minimized = minimize_all_debug_windows()
+        return "Minimized debug window." if minimized else "Debug window is already minimized."
+    if re.fullmatch(
+        r"(?:close|kill|exit|quit|shut down)\s+(?:the\s+)?aakash ?dive(?:\s+(?:ui|window|panel|bar|app))?",
+        single,
+    ):
+        return "AakashDive UI cannot be closed by the agent."
+    incognito_result = _try_incognito_command(single, target, stop)
+    if incognito_result is not None:
+        return incognito_result
+    # Context-aware, section-targeted & repeated scrolling (non-continuous).
+    # When scroll_session is provided (CUA Panel) or for extended section/repeat phrases,
+    # execute directly with spatial pane targeting and session continuity.
+    scroll = re.fullmatch(
+        r"scroll (?:(?:it|the page) )?(up|down)(?: (a little|a bit|slightly|a lot|more|far|way))?",
+        single,
+    )
+    if scroll_session is not None or not scroll:
+        from app.scroll_context import parse_scroll_command, resolve_scroll_target
+
+        eff_s_target = _refresh_external_target(target)
+        s_hwnd = int(eff_s_target[0]) if eff_s_target else 0
+        s_exe = executable(eff_s_target[1]) if (eff_s_target and eff_s_target[1]) else ""
+        s_title = (eff_s_target[1][1] or "") if (eff_s_target and eff_s_target[1]) else ""
+        scroll_cmd = parse_scroll_command(
+            text,
+            scroll_session,
+            hwnd=s_hwnd,
+            app_exe=s_exe,
+            window_title=s_title,
+        )
+        if scroll_cmd is not None and not scroll_cmd.continuous:
+            scroll_target = resolve_scroll_target(
+                scroll_cmd,
+                scroll_session,
+                hwnd=s_hwnd,
+                app_exe=s_exe,
+                window_title=s_title,
+            )
+            if not scroll_target.needs_chat_switch and eff_s_target is not None:
+                try:
+                    prof = execute_scroll_burst(
+                        scroll_cmd,
+                        scroll_target,
+                        eff_s_target,
+                        stop,
+                        pointer_callback=pointer_callback,
+                    )
+                except Exception:
+                    if stop.is_set():
+                        raise
+                    prof = None
+                if prof is not None:
+                    if scroll_session is not None:
+                        scroll_session.record_scroll(
+                            direction=scroll_cmd.direction,
+                            hwnd=s_hwnd,
+                            app_exe=s_exe,
+                            window_title=s_title,
+                            section=scroll_target.section,
+                            chat_name=scroll_cmd.chat_name,
+                            fx=scroll_target.fx,
+                            fy=scroll_target.fy,
+                        )
+                    rep_note = f" ×{scroll_cmd.repeat_count}" if scroll_cmd.repeat_count > 1 else ""
+                    return f"Scrolled {scroll_cmd.direction} ({scroll_target.label}{rep_note})."
+            if scroll_target.needs_chat_switch:
+                return None
+    quick = quick_command(single)
+    if scroll or quick:
+        if stop.is_set():
+            raise RuntimeError("Stopped.")
+        eff_target = target
+        try:
+            goals = direct_plan(single, eff_target)
+        except ValueError:
+            eff_target = _refresh_external_target(target)
+            if eff_target is None:
+                return None
+            try:
+                goals = direct_plan(single, eff_target)
+            except ValueError:
+                return None
+        if not goals:
+            return None
+        try:
+            _activate_if_self(eff_target, stop)
+            run_routed(goals, stop, lambda *_: None, turn=turn, epoch=epoch)
+        except (ValueError, RuntimeError):
+            if stop.is_set():
+                raise
+            return None
+        if scroll:
+            return f"Scroll {scroll[1]} sent once."
+        op, arg = quick
+        if op == "playback":
+            return "YouTube · " + arg.replace("_", " ") + " confirmed."
+        if op in ("tab", "close_tab", "window_state"):
+            return single.capitalize() + " confirmed."
+        return single.capitalize() + " sent once."
+    if WINDOW_COMMAND.fullmatch(clean) and not SEPARATOR.search(clean):
+        try:
+            goals = direct_plan(clean, target)
+        except ValueError:
+            # Handle named-window minimize (e.g., "Minimize ChatGPT") when unfocused;
+            # bulk or unmatched requests fall through cleanly to CUA.
+            m = re.fullmatch(r"minimi[sz]e (?:the |my )?(.+?)(?:[, ]+please)?[.!?]*", clean, re.I)
+            if m and not re.search(r"\b(?:every|all|everything|windows)\b", m[1], re.I):
+                win = _find_unique_window(m[1].strip())
+                if win is not None:
+                    if stop.is_set():
+                        raise RuntimeError("Stopped.")
+                    if not restore_window(win.hwnd, 6):
+                        return None
+                    observe(lambda: is_minimized(win.hwnd), stop, "Minimize not confirmed.")
+                    return f"Minimized {win.title or m[1].strip()}."
+            return None
+        if not goals:
+            return None
+        # Restore focus from our own panel in BOTH typed and voice modes.
+        _activate_if_self(target, stop)
+        _, receipts = run_routed(goals, stop, lambda *_: None, turn=turn, epoch=epoch)
+        if goals[0].payload[0] == "refresh":
+            return "Refresh sent once. Page load unverified."
+        if receipts[0].status != "verified":
+            raise RuntimeError("Minimize not confirmed.")
+        return "Window minimized."
+    # Single-command named refresh/reload (e.g. "refresh Twitter", "reload YouTube") on a focused browser.
+    if (
+        not SEPARATOR.search(clean)
+        and re.fullmatch(r"(?:refresh|reload)\s+(?:the\s+|this\s+|my\s+)?(?!all\b)[a-z0-9 .'-]{1,40}", single)
+        and not re.search(r"\b(?:and|then)\b", single)
+        and target
+        and executable(target[1]) in BROWSERS.values()
+    ):
+        if stop.is_set():
+            raise RuntimeError("Stopped.")
+        _activate_if_self(target, stop)
+        goal = Goal("Windows", "Refresh", ("refresh", "", *target))
+        run_routed((goal,), stop, lambda *_: None, turn=turn, epoch=epoch)
         return "Refresh sent once. Page load unverified."
-    if receipts[0].status != "verified":
-        raise RuntimeError("Minimize not confirmed.")
-    return "Window minimized."
+    closed = _try_close_named_app(clean, stop)
+    if closed is not None:
+        return closed
+    try:
+        browser_result = _browser_command(clean, target, stop, turn=turn, epoch=epoch, typed=typed)
+    except (ValueError, RuntimeError):
+        if stop.is_set():
+            raise
+        browser_result = None
+    if browser_result is not None:
+        return browser_result
+    alias_alt = "|".join(re.escape(k) for k in sorted(SITE_ALIASES, key=len, reverse=True))
+    host_pat = rf"(?:https?://)?(?:[a-z0-9-]+(?:(?:\.| dot )[a-z0-9-]+)+/?|{alias_alt})"
+    site = re.fullmatch(
+        rf"(?:(?:open|create|start)\s+(?:a\s+new|another|new)\s+tab(?:\s+and(?:\s+then)?|,\s*)\s+|in a new tab[, ]+)?"
+        rf"(?:open|visit|go to|navigate to) (?:in a new tab )?"
+        rf"({host_pat})(?: in a new tab)?",
+        single,
+    )
+    if site:
+        # Don't intercept bare "open <app>" for non-URL aliases if a browser isn't targeted/present.
+        is_alias = site[1].strip().casefold() in SITE_ALIASES
+        verb_is_open = single.startswith("open ") and not re.match(r"open\s+(?:a\s+new|another|new)\s+tab\b", single)
+        nav_target = target if (target and executable(target[1]) in BROWSERS.values()) else None
+        if nav_target is None and not (verb_is_open and is_alias):
+            nav_target = _try_focus_any_browser(stop)
+        if nav_target is not None:
+            address = website(site[1])
+            _activate_if_self(nav_target, stop)
+            goal = Goal("Windows", "New tab", ("browser_visit", address, *nav_target))
+            run_routed((goal,), stop, lambda *_: None, turn=turn, epoch=epoch)
+            return f"Opened {address} in a new tab."
+    opened = _try_open_installed_app(clean, stop)
+    if opened is not None:
+        return opened
+    return _try_direct_uia_click(clean, target, stop, scanner=scanner)
 
 
 def direct_plan(text, target=None):
@@ -183,6 +1077,20 @@ def direct_plan(text, target=None):
     text = strip_lead(text)
     if len(text)>1400:
         raise ValueError("Split this into shorter requests.")
+    if quick := quick_command(text):
+        op, arg = quick
+        if not target or target[1][0] == os.getpid() or identity(target[0])[:2] != target[1]:
+            raise ValueError("Focus the intended window and repeat the command.")
+        if op in ("browser_key", "playback", "close_tab", "tab", "incognito"):
+            exe = executable(target[1])
+            if exe not in BROWSERS.values() and not (op == "tab" and exe == "notepad.exe"):
+                raise ValueError("Focus a supported browser first.")
+        if op == "browser_key":
+            if arg == "ctrl+r":
+                op, arg = "refresh", ""
+            else:
+                op = "press"
+        return (Goal("Windows", text, (op, arg, *target)),)
     if re.match(r"(?:calculate|compute|work out|note|draw|paint|sketch|illustrate)\b",text,re.I):
         return None
     if not re.match(r"(?:type|write)\b",text,re.I) and re.search(r"\bnever ?mind\b",text,re.I):
@@ -273,7 +1181,7 @@ def direct_plan(text, target=None):
                 chord(arg)
             if op=="scroll":
                 arg = re.sub(r"^(?:it|the page) ","",arg.casefold())
-                if arg not in ("up","down"):
+                if not re.fullmatch(r"(?:up|down)(?: (?:a little|a bit|slightly|a lot|more|far|way))?", arg):
                     raise ValueError("Say scroll up or scroll down.")
         elif not goals:
             return None
@@ -311,7 +1219,7 @@ def _contextual_plan(text,target,key,routes,turn=None):
     try:
         goals = direct_plan(text,target)
     except ValueError:
-        if not eligible:
+        if not eligible or quick_command(strip_lead(text)):
             raise
         goals = None
     if goals or not eligible:
@@ -355,53 +1263,119 @@ def contextual_plan(text,target,key,routes,*,trace=None,turn=None):
 post_message = api(user,"PostMessageW",w.BOOL,w.HWND,w.UINT,w.WPARAM,w.LPARAM)
 
 
-def browser_visit(hwnd,bound,address,stop):
+def _keyboard_fallback_navigate(hwnd, bound, address, stop, *, need_new_tab=True):
+    """Reliable focus -> Ctrl+T/Ctrl+L -> type URL -> Enter fallback on COM/UIA failures."""
+    if executable(bound) not in BROWSERS.values():
+        raise RuntimeError("Need a supported browser.")
+    if foreground() != hwnd and not activate(hwnd):
+        stop.wait(0.05)
+    mouse = Mouse(hwnd, stop, time.monotonic() + 8, bind_mode="cua_keyboard")
+
+    def _send_chord(key_combo):
+        keys = chord(key_combo)
+        events = [
+            Input(1, Payload(key=KeyboardInput(key=k, flags=f)))
+            for f, seq in ((0, keys), (2, reversed(keys)))
+            for k in seq
+        ]
+        mouse.check()
+        emit(*events)
+
+    if need_new_tab:
+        _send_chord("ctrl+t")
+        stop.wait(0.25)
+    _send_chord("ctrl+l")
+    stop.wait(0.15)
+    mouse.check()
+    mouse.type_text(address)
+    _send_chord("enter")
+    stop.wait(0.2)
+
+
+def browser_visit(hwnd, bound, address, stop, *, new_tab=True):
     from urllib.parse import urlsplit
+    from app import live_youtube
+
     expected = urlsplit(address)
     if executable(bound) not in BROWSERS.values() or website(address)!=address:
         raise RuntimeError("Need a supported browser and HTTPS host.")
+
     def binding():
         fresh = identity(hwnd)[:2]
         if stop.is_set() or foreground()!=hwnd or fresh[0]!=bound[0]:
             raise RuntimeError("Browser focus changed.")
         return fresh
+
     def press(key):
         run_direct(Goal("Windows",key,("press",key,hwnd,binding())),stop,require_focus=True)
-    count = tab_count(hwnd)
-    if not count:
-        raise RuntimeError("Cannot verify browser tabs.")
-    press("ctrl+t")
-    observe(lambda:tab_count(hwnd)==count+1,stop,"New tab not confirmed.")
-    press("ctrl+l")
-    binding()
-    field = u.GetFocusedControl()
-    if (not field or field.IsPassword or field.ControlTypeName!="EditControl"
-            or not re.search(r"\b(?:address|location|url)\b",field.Name,re.I)):
-        raise RuntimeError("Address bar not confirmed.")
-    pattern = field.GetValuePattern()
-    mouse = Mouse(hwnd,stop,time.monotonic()+3)
-    if not pattern or not field.HasKeyboardFocus or pattern.Value:
-        raise RuntimeError("Expected an empty address bar.")
-    mouse.check()
-    pattern.SetValue(address)
-    if tab_count(hwnd)!=count+1 or not field.HasKeyboardFocus or pattern.Value!=address:
-        raise RuntimeError("Address changed.")
-    mouse.check()
-    press("enter")
-    def loaded():
+
+    tab_opened = not new_tab
+    try:
+        count = tab_count(hwnd)
+        if not count:
+            _keyboard_fallback_navigate(hwnd, bound, address, stop, need_new_tab=new_tab)
+            return
+        if new_tab:
+            press("ctrl+t")
+            tab_opened = True
+            observe(lambda: tab_count(hwnd) == count + 1, stop, "New tab not confirmed.")
+            target_count = count + 1
+        else:
+            target_count = count
+        press("ctrl+l")
         binding()
-        url = pattern.Value
-        parsed = urlsplit(url)
-        if field.HasKeyboardFocus or tab_count(hwnd)!=count+1:
+        field = u.GetFocusedControl()
+        if (not field or field.IsPassword or field.ControlTypeName!="EditControl"
+                or not re.search(r"\b(?:address|location|url)\b",field.Name,re.I)):
+            _keyboard_fallback_navigate(hwnd, bound, address, stop, need_new_tab=False)
+            return
+        pattern = field.GetValuePattern()
+        mouse = Mouse(hwnd,stop,time.monotonic()+3)
+        if not pattern or not field.HasKeyboardFocus:
+            _keyboard_fallback_navigate(hwnd, bound, address, stop, need_new_tab=False)
+            return
+        if new_tab and pattern.Value:
+            # Some browsers pre-populate or carry text into a new tab's omnibox; select/replace via keyboard.
+            _keyboard_fallback_navigate(hwnd, bound, address, stop, need_new_tab=False)
+            return
+        mouse.check()
+        pattern.SetValue(address)
+        current_val = (pattern.Value or "").strip()
+        if current_val != address and not _host_matches(current_val, expected.hostname):
+            _keyboard_fallback_navigate(hwnd, bound, address, stop, need_new_tab=False)
+            return
+        if not field.HasKeyboardFocus:
+            _keyboard_fallback_navigate(hwnd, bound, address, stop, need_new_tab=False)
+            return
+        mouse.check()
+        press("enter")
+
+        def loaded():
+            binding()
+            try:
+                url = pattern.Value
+                focused = field.HasKeyboardFocus
+                tabs_now = tab_count(hwnd)
+            except Exception as exc:
+                if live_youtube._is_com_error(exc):
+                    return True
+                raise
+            if focused or (tabs_now and tabs_now != target_count):
+                return False
+            if _host_matches(url, expected.hostname):
+                return True
+            parsed = urlsplit(url or "")
+            if expected.hostname=="youtube.com" and not parsed.scheme:
+                # Chromium can hide the scheme in the unfocused address bar.
+                return bool(_safe_youtube_doc(hwnd, binding))
             return False
-        if parsed.scheme=="https" and parsed.hostname in (expected.hostname,"www."+expected.hostname):
-            return True
-        if expected.hostname=="youtube.com" and not parsed.scheme:
-            # Chromium can hide the scheme in the unfocused address bar.
-            from app.live_youtube import document
-            return bool(document(hwnd,binding))
-        return False
-    observe(loaded,stop,"New tab opened. Destination unconfirmed.",5)
+
+        observe(loaded,stop,"New tab opened. Destination unconfirmed.",5)
+    except Exception as exc:
+        if live_youtube._is_com_error(exc):
+            _keyboard_fallback_navigate(hwnd, bound, address, stop, need_new_tab=not tab_opened)
+            return
+        raise
 
 
 def app_binding(hwnd, expected):
@@ -520,6 +1494,29 @@ def _run_sequence(goals, stop, progress, *, turn=None, inverses=None):
                 if executable(bound) not in BROWSERS.values():
                     raise RuntimeError("Focus a browser tab to refresh it.")
                 run_direct(Goal("Windows","Refresh",("press","ctrl+r",hwnd,bound)),stop,require_focus=True)
+            elif op=="playback":
+                from app import live_youtube
+                check()
+                if executable(bound) not in BROWSERS.values():
+                    raise RuntimeError("Focus YouTube in a supported browser.")
+                live_youtube.playback(hwnd, arg, stop, check)
+            elif op=="window_state":
+                check()
+                zoom = arg == "maximize"
+                if bool(is_maximized(hwnd)) != zoom:
+                    if not restore_window(hwnd, 3 if zoom else 9):
+                        raise RuntimeError("Window state change rejected.")
+                    verify(lambda: bool(is_maximized(hwnd)) == zoom, stop, "Window state unconfirmed.")
+            elif op=="close_tab":
+                check()
+                if executable(bound) not in BROWSERS.values():
+                    raise RuntimeError("Focus a browser tab first.")
+                count = tab_count(hwnd)
+                if count < 2:
+                    raise RuntimeError("Cannot confirm multiple tabs. Left the window open.")
+                check()
+                run_direct(Goal("Windows","Close tab",("press","ctrl+w",hwnd,bound)),stop,require_focus=True)
+                verify(lambda: tab_count(hwnd)==count-1,stop,"Tab close unconfirmed. Check the browser.")
             elif op=="form":
                 from app import live_forms
                 check()
@@ -550,6 +1547,8 @@ def _run_sequence(goals, stop, progress, *, turn=None, inverses=None):
                 if op=="collection":
                     windows_collection.apply_edit(arg,stop,verify=verify)
                 elif op=="close":
+                    if _hwnd_pid(hwnd) == os.getpid():
+                        raise RuntimeError("Cannot close AakashDive UI.")
                     Mouse(hwnd,stop,time.monotonic()+2).check()
                     check()
                     if not post_message(hwnd,0x0010,0,0):
@@ -562,6 +1561,11 @@ def _run_sequence(goals, stop, progress, *, turn=None, inverses=None):
                     count = observe(lambda:tab_count(hwnd),stop,"Can't verify tabs in this window.")
                     run_direct(Goal("Windows","New tab",("press","ctrl+t",hwnd,bound)),stop,require_focus=True)
                     verify(lambda:tab_count(hwnd)==count+1,stop,"New tab was not confirmed. Check the app.")
+                elif op=="incognito":
+                    if executable(bound) not in BROWSERS.values():
+                        raise RuntimeError("Incognito windows require a supported browser.")
+                    new_hwnd, new_bound, _confirmed = _open_incognito_window(hwnd, bound, stop, tor=(arg == "tor"))
+                    hwnd, bound = new_hwnd, new_bound
                 else:
                     note = executable(bound)=="notepad.exe"
                     if op in ("list","append") and not note:
@@ -680,7 +1684,8 @@ def run_routed(goals, stop, progress, *, trace=None, turn=None, epoch=0,
             current = _run_sequence((goal,), token, lambda *_: None, turn=turn, inverses=verified_selection)
             if verified_selection and inverses is not None and i==len(goals)-1:
                 inverses.extend(verified_selection)
-            if (op in ("tab", "close", "minimize", "focus", "restore_selection", "collection", "browser_visit", "form", "youtube")
+            if (op in ("tab", "incognito", "close", "minimize", "focus", "restore_selection", "collection", "browser_visit", "form", "youtube",
+                       "playback", "window_state", "close_tab")
                     or (op=="navigate" and arg.direction) or verified_selection or (op == "open" and current)
                     or (op in ("list", "append", "type") and executable(bound) == "notepad.exe")):
                 confirmed = step.proposal.expected_effect
@@ -717,6 +1722,17 @@ def matches_control(c, op, arg):
 
 
 def run_direct(goal, stop, *, require_focus=False):
+    try:
+        return _run_direct_impl(goal, stop, require_focus=require_focus)
+    except Exception as exc:
+        if stop.is_set():
+            raise
+        if _is_uia_com_error(exc):
+            raise RuntimeError("Window automation disconnected transiently.") from exc
+        raise
+
+
+def _run_direct_impl(goal, stop, *, require_focus=False):
     def check():
         if stop.is_set() or time.monotonic()>deadline:
             raise RuntimeError("Stopped.")
@@ -786,10 +1802,46 @@ def run_direct(goal, stop, *, require_focus=False):
         if prior and not stop.is_set():
             return selection_restore.after_click(c,prior,WindowObserver().snapshot(hwnd).target_tag)
     elif op=="scroll":
-        x,y,r,b = mouse.bound[2]
-        mouse.glide(((x+r)//2,(y+b)//2))
-        mouse.check(mouse.last)
-        emit(Input(0,Payload(mouse=MouseInput(data=360 if arg.lower()=="up" else -360,flags=0x800))))
+        from app.scroll_context import ScrollCommand, resolve_scroll_target
+        from app.scroll_profiles import ease_wheel_deltas, select_scroll_profile
+
+        direction = "up" if arg.lower().startswith("up") else "down"
+        exe = executable(bound)
+        title = bound[1] if len(bound) > 1 else ""
+        s_target = resolve_scroll_target(
+            ScrollCommand(direction=direction),
+            hwnd=hwnd,
+            app_exe=exe,
+            window_title=title,
+        )
+        profile = select_scroll_profile(
+            app_exe=exe,
+            window_title=title,
+            goal=arg,
+            norm_x=round(s_target.fx * 1000),
+            direction=direction,
+            section=s_target.section,
+        )
+        if profile.mode == "key" and profile.key:
+            keys = chord(profile.key)
+            events = [
+                Input(1, Payload(key=KeyboardInput(key=k, flags=f)))
+                for f, seq in ((0, keys), (2, reversed(keys)))
+                for k in seq
+            ]
+            mouse.check()
+            emit(*events)
+        else:
+            px, py = compute_scroll_point(mouse.bound[2], s_target)
+            mouse.glide((px, py))
+            total_delta = profile.total_notches * (120 if direction == "up" else -120)
+            deltas = ease_wheel_deltas(total_delta, profile.steps)
+            for idx, delta in enumerate(deltas):
+                check()
+                mouse.check(mouse.last)
+                emit(Input(0, Payload(mouse=MouseInput(data=int(delta) & 0xFFFFFFFF, flags=0x800))))
+                if idx + 1 < len(deltas) and profile.interval_ms > 0:
+                    stop.wait(profile.interval_ms / 1000.0)
     elif op=="press":
         keys = chord(arg)
         events = [Input(1,Payload(key=KeyboardInput(key=k,flags=f)))

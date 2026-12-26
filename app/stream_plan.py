@@ -11,7 +11,7 @@ def unique(pairs):
     return obj
 
 
-def read_stream(response, publish, cancelled, budget=30):
+def read_stream(response, publish, cancelled, budget=30, *, usage_out=None):
     decoder = json.JSONDecoder(object_pairs_hook=unique)
     text = ""
     finished = False
@@ -36,6 +36,8 @@ def read_stream(response, publish, cancelled, budget=30):
                 raise ValueError("Unfinished planner response")
             break
         event = json.loads(raw, object_pairs_hook=unique)
+        if event.get("usage") and isinstance(usage_out, dict):
+            usage_out.update(event["usage"])
         if not event.get("choices") and event.get("usage"):
             continue
         choice, = event["choices"]

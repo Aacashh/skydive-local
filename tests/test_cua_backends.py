@@ -25,6 +25,7 @@ from cua_protocol import (
     ScreenFrame,
     StepSummary,
     UiNode,
+    build_ril_gbnf,
 )
 from app import desktop_operator
 from app.desktop_operator import MODE_LEGACY, MODE_LOCAL_CUA, MODE_MISTRAL, Panel
@@ -204,9 +205,34 @@ class _FakeHTTPSConn:
 
 
 class MistralCUABackendTests(unittest.TestCase):
+    def test_missing_action_stops_after_one_retry_without_input(self):
+        conn = _FakeHTTPSConn([
+            _FakeHTTPSResponse(200, _sse_stream(["no action"])) for _ in range(2)
+        ])
+        policy = MistralRealtimePolicy(api_key="test", probe_reasoning=False,
+                                      connection_factory=lambda h, t: conn)
+        seen = []
+        with self.assertRaisesRegex(ValueError, "Invalid RIL after retry"):
+            policy.decide(_sample_obs(1), threading.Event(), on_action=seen.append)
+        self.assertEqual(len(conn.requests), 2)
+        self.assertEqual(seen, [])
+
+    def test_incomplete_chat_chain_retries_before_dispatch(self):
+        conn = _FakeHTTPSConn([
+            _FakeHTTPSResponse(200, _sse_stream(['«click!@1>type!"hel'], finish="length")),
+            _FakeHTTPSResponse(200, _sse_stream(['«click!@1>type!"hello"'])),
+        ])
+        policy = MistralRealtimePolicy(api_key="test", probe_reasoning=False,
+                                      connection_factory=lambda h, t: conn)
+        seen = []
+        policy.decide(_sample_obs(1), threading.Event(), on_action=seen.append)
+        self.assertEqual([a.op for a in seen], ["click", "type"])
+        self.assertEqual(seen[-1].text, "hello")
+
+
     def test_keepalive_reasoning_probe_and_streaming_ril_dispatch(self):
         # 1) mistral-5-flash selects reasoning_effort="low" directly (0 wasted probe HTTP calls)
-        #    and uses default max_tokens=256 so reasoning tokens never truncate RIL.
+        #    and uses default max_tokens=1536 so reasoning tokens never truncate RIL.
         # 2) turn 1 streams chained RIL with stop=["»"] stripping final `»`.
         # 3) turn 2 reuses SAME HTTPS connection & same prompt_cache_key!
         conn = _FakeHTTPSConn([
@@ -228,7 +254,7 @@ class MistralCUABackendTests(unittest.TestCase):
         stop = threading.Event()
         backend.warm(stop)
         self.assertEqual(backend.reasoning_effort, "low")
-        self.assertEqual(backend.max_tokens, 256)
+        self.assertEqual(backend.max_tokens, 1536)
         self.assertEqual(len(conn.requests), 0)  # Zero wasted probe calls on mistral-5-*
 
         streamed_ops = []
@@ -242,7 +268,7 @@ class MistralCUABackendTests(unittest.TestCase):
         self.assertEqual([a.op for a in actions2], ["done"])
         # Persistent keep-alive connection reused across turn 1 + turn 2!
         self.assertEqual(len(created), 1)
-        # Verify byte-identical system prompt, prompt_cache_key, stop=["»"], max_tokens=256, and JPEG data URI.
+        # Verify byte-identical system prompt, prompt_cache_key, stop=["»"], max_tokens=1536, and JPEG data URI.
         req1 = conn.requests[0][2]
         req2 = conn.requests[1][2]
         self.assertEqual(req1["messages"][0]["content"], RIL_SYSTEM_PROMPT)
@@ -250,7 +276,7 @@ class MistralCUABackendTests(unittest.TestCase):
         self.assertEqual(req1["prompt_cache_key"], "sess-fixed")
         self.assertEqual(req2["prompt_cache_key"], "sess-fixed")
         self.assertEqual(req1["stop"], ["»"])
-        self.assertEqual(req1["max_tokens"], 256)
+        self.assertEqual(req1["max_tokens"], 1536)
         self.assertEqual(req1["reasoning_effort"], "low")
         self.assertEqual(req1["messages"][1]["content"][0]["image_url"]["url"], "data:image/jpeg;base64,AAAA")
 
@@ -310,6 +336,70 @@ class MistralCUABackendTests(unittest.TestCase):
         self.assertEqual(m1["content"], "«click!@1»")
         self.assertEqual(m2["content"], "«done»")
 
+    def test_mistral_length_empty_retries_with_2048_repair_and_tracks_thinking_and_mime(self):
+        thinking_ev = {
+            "choices": [{
+                "index": 0,
+                "delta": {"reasoning_content": "hmm let me think"},
+                "finish_reason": None,
+            }]
+        }
+        empty_buf = bytearray(b"data: " + json.dumps(thinking_ev).encode("utf-8") + b"\n\n")
+        empty_buf.extend(b"data: " + json.dumps({"choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]}).encode("utf-8") + b"\n\n")
+        empty_buf.extend(b"data: [DONE]\n\n")
+
+        conn = _FakeHTTPSConn([
+            _FakeHTTPSResponse(200, BytesIO(empty_buf)),
+            _FakeHTTPSResponse(200, _sse_stream(["«done"], finish="stop")),
+        ])
+        policy = MistralRealtimePolicy(
+            api_key="test-key",
+            model="mistral-5-flash",
+            probe_reasoning=False,
+            connection_factory=lambda h, t: conn,
+        )
+        obs = _sample_obs(1)
+        png_obs = AgentObservation(
+            turn_id=obs.turn_id,
+            epoch=obs.epoch,
+            step=obs.step,
+            max_steps=obs.max_steps,
+            goal=obs.goal,
+            app_exe=obs.app_exe,
+            window_title=obs.window_title,
+            cursor_norm=obs.cursor_norm,
+            frame=ScreenFrame(jpeg_b64="BBBB", width=1288, height=728, mime_type="image/png"),
+            nodes=obs.nodes,
+        )
+        actions = policy.decide(png_obs, threading.Event())
+        self.assertEqual([a.op for a in actions], ["done"])
+        self.assertEqual(len(conn.requests), 2)
+        req1 = conn.requests[0][2]
+        req2 = conn.requests[1][2]
+        self.assertEqual(req1["max_tokens"], 1536)
+        self.assertEqual(req2["max_tokens"], 2048)
+        self.assertIn("Output ONLY one valid RIL command", req2["messages"][1]["content"][1]["text"])
+        self.assertEqual(req1["messages"][1]["content"][0]["image_url"]["url"], "data:image/png;base64,BBBB")
+        self.assertEqual(policy.last_stats["thinking_chars"], len("hmm let me think"))
+        policy.close()
+
+        # Partial RIL truncated with finish_reason="length" also bumps max_tokens to 2048.
+        conn_partial = _FakeHTTPSConn([
+            _FakeHTTPSResponse(200, _sse_stream(['«click!@1>type!"hel'], finish="length")),
+            _FakeHTTPSResponse(200, _sse_stream(['«click!@1>type!"hello"'], finish="stop")),
+        ])
+        policy2 = MistralRealtimePolicy(
+            api_key="test-key",
+            model="mistral-5-flash",
+            probe_reasoning=False,
+            connection_factory=lambda h, t: conn_partial,
+        )
+        acts2 = policy2.decide(_sample_obs(1), threading.Event())
+        self.assertEqual([a.op for a in acts2], ["click", "type"])
+        self.assertEqual(conn_partial.requests[0][2]["max_tokens"], 1536)
+        self.assertEqual(conn_partial.requests[1][2]["max_tokens"], 2048)
+        policy2.close()
+
     def test_mistral_tts_gates_mic_and_falls_back_to_rest(self):
         gate = threading.Event()
         gate_states = []
@@ -337,16 +427,28 @@ class LocalLlamaAnd9BPolicyTests(unittest.TestCase):
             12345,
             "secret-k",
             Path("model.gguf"),
-            context=2048,
+            context=4096,
             cache="q8_0",
             mmproj=Path("mmproj.gguf"),
             lora=Path("adapter.gguf"),
             no_mmproj_offload=True,
             cache_ram=256,
+            batch_size=1024,
+            ubatch_size=512,
+            image_min_tokens=256,
+            image_max_tokens=640,
+            mtmd_batch_max_tokens=640,
+            jinja=True,
         )
         self.assertIn("--mmproj", args)
         self.assertIn("--no-mmproj-offload", args)
         self.assertIn("--lora", args)
+        self.assertIn("--jinja", args)
+        self.assertEqual(args[args.index("-b") + 1], "1024")
+        self.assertEqual(args[args.index("-ub") + 1], "512")
+        self.assertEqual(args[args.index("--image-min-tokens") + 1], "256")
+        self.assertEqual(args[args.index("--image-max-tokens") + 1], "640")
+        self.assertEqual(args[args.index("--mtmd-batch-max-tokens") + 1], "640")
         self.assertEqual(args[args.index("--cache-ram") + 1], "256")
         self.assertEqual(args[args.index("--reasoning") + 1], "off")
 
@@ -362,6 +464,34 @@ class LocalLlamaAnd9BPolicyTests(unittest.TestCase):
                 self.assertIsInstance(client, local_llama.LocalLlamaClient)
             job_cls.assert_called_once_with(fake_proc)
             fake_job.close.assert_called_once()
+
+    def test_local_policy_never_dispatches_partial_or_unknown_targets(self):
+        for response in ("«click!@1>click!@9»", "«click!@1>"):
+            policy = Local9BPolicy()
+            client = MagicMock()
+            def stream(req, on_delta, **kwargs):
+                on_delta(response)
+                return {"content": response}
+            client.stream.side_effect = stream
+            policy._client = client
+            sent = []
+            with self.assertRaises(ValueError):
+                policy.decide(_sample_obs(), threading.Event(), on_action=sent.append)
+            self.assertEqual(sent, [])
+
+    def test_aborted_keepalive_retries_only_before_output(self):
+        client = local_llama.LocalLlamaClient("127.0.0.1", 9999, "k")
+        stale = MagicMock()
+        stale.request.side_effect = ConnectionAbortedError(10053, "aborted")
+        fresh = _FakeHTTPSConn([_FakeHTTPSResponse(200, _sse_stream(["«done»"]))])
+        with patch.object(client, "_get_conn", side_effect=[stale, fresh]):
+            self.assertEqual(client.stream({"messages": []})["content"], "«done»")
+
+        stale2 = MagicMock()
+        stale2.request.side_effect = ConnectionAbortedError(10053, "aborted")
+        fresh2 = _FakeHTTPSConn([_FakeHTTPSResponse(200, BytesIO(b'{"status":"ok"}'))])
+        with patch.object(client, "_get_conn", side_effect=[stale2, fresh2]):
+            self.assertEqual(client(), {"status": "ok"})
 
     def test_local_llama_client_stream_with_grammar_and_abort(self):
         client = local_llama.LocalLlamaClient("127.0.0.1", 9999, "k")
@@ -422,14 +552,21 @@ class LocalLlamaAnd9BPolicyTests(unittest.TestCase):
             stop = threading.Event()
             policy.warm(stop)
             self.assertTrue(captured_worker_kwargs["no_mmproj_offload"])
+            self.assertEqual(captured_worker_kwargs["context"], 4096)
+            self.assertEqual(captured_worker_kwargs["batch_size"], 1024)
+            self.assertEqual(captured_worker_kwargs["ubatch_size"], 512)
+            self.assertEqual(captured_worker_kwargs["image_max_tokens"], 640)
+            self.assertEqual(captured_worker_kwargs["cache_ram"], 256)
 
             streamed = []
             actions = policy.decide(_sample_obs(1), stop, on_action=lambda a: streamed.append(a.op))
             self.assertEqual([a.op for a in actions], ["click", "type"])
             self.assertEqual(streamed, ["click", "type"])
-            # Enforced exact RIL_GBNF & cache_prompt=True
-            self.assertEqual(captured_stream_calls[1][1], RIL_GBNF)
+            # Enforced dynamic build_ril_gbnf matching obs.nodes & cache_prompt=True
+            self.assertEqual(captured_stream_calls[1][1], build_ril_gbnf([1]))
             self.assertTrue(captured_stream_calls[1][2])
+            self.assertEqual(policy.last_stats["image_size"], (960, 544))
+            self.assertEqual(policy.last_stats["visual_tokens"], (960 // 32) * (544 // 32))
             policy.cancel_inflight()
             self.assertTrue(fake_client.aborted)
             policy.close()

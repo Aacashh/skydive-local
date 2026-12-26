@@ -1,0 +1,359 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 960" width="1440" height="960" role="img" aria-labelledby="title desc">
+  <title id="title">AakashDive Master System Architecture</title>
+  <desc id="desc">End-to-end architecture of AakashDive from voice and text input through priority preemption, clarifier, composition continuity, escalation router, four operating modes, closed-loop CUA runtime, perception, zero-GPU memory, layered safety guardrails, and Win32 actuation.</desc>
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090f1d"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="card-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#162238"/>
+      <stop offset="100%" stop-color="#111a2e"/>
+    </linearGradient>
+    <linearGradient id="lane-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#131f35" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#0e1729" stop-opacity="0.92"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#1e293b" opacity="0.55"/>
+    </pattern>
+    <filter id="shadow" x="-6%" y="-6%" width="112%" height="114%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#020617" flood-opacity="0.45"/>
+    </filter>
+
+    <marker id="arr-mint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2dd4bf"/>
+    </marker>
+    <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arr-coral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fb7185"/>
+    </marker>
+    <marker id="arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+
+    <!-- Custom Vector Icons (24x24 viewBox scale) -->
+    <g id="ico-mic">
+      <rect x="8" y="2" width="8" height="12" rx="4" fill="none" stroke="#2dd4bf" stroke-width="1.9"/>
+      <path d="M5 10.5a7 7 0 0 0 14 0" fill="none" stroke="#2dd4bf" stroke-width="1.9" stroke-linecap="round"/>
+      <line x1="12" y1="17.5" x2="12" y2="21.5" stroke="#2dd4bf" stroke-width="1.9" stroke-linecap="round"/>
+      <line x1="8.5" y1="21.5" x2="15.5" y2="21.5" stroke="#2dd4bf" stroke-width="1.9" stroke-linecap="round"/>
+    </g>
+    <g id="ico-stop">
+      <polygon points="7.5,2 16.5,2 22,7.5 22,16.5 16.5,22 7.5,22 2,16.5 2,7.5" fill="#fb7185" fill-opacity="0.16" stroke="#fb7185" stroke-width="1.9"/>
+      <rect x="8.5" y="8.5" width="7" height="7" rx="1.2" fill="#fb7185"/>
+    </g>
+    <g id="ico-bolt">
+      <polygon points="13,2 4.5,13 11.5,13 10.5,22 19.5,10.5 12.5,10.5" fill="#fbbf24" fill-opacity="0.22" stroke="#fbbf24" stroke-width="1.8" stroke-linejoin="round"/>
+    </g>
+    <g id="ico-doc">
+      <path d="M6 2.5h8.5L19 7v14.5H6z" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M14.5 2.5V7H19" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/>
+      <line x1="9" y1="11.5" x2="16" y2="11.5" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round"/>
+      <line x1="9" y1="15.5" x2="14.5" y2="15.5" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+    <g id="ico-cloud">
+      <path d="M6.5 19h11.2a4.3 4.3 0 0 0 .8-8.5A5.8 5.8 0 0 0 7.2 8.7 4.4 4.4 0 0 0 6.5 19z" fill="#38bdf8" fill-opacity="0.16" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/>
+    </g>
+    <g id="ico-chip">
+      <rect x="6" y="6" width="12" height="12" rx="2.2" fill="#a78bfa" fill-opacity="0.18" stroke="#a78bfa" stroke-width="1.8"/>
+      <rect x="9.5" y="9.5" width="5" height="5" rx="0.8" fill="#a78bfa"/>
+      <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" stroke="#a78bfa" stroke-width="1.7" stroke-linecap="round"/>
+    </g>
+    <g id="ico-paint">
+      <path d="M18.5 3.5a2.4 2.4 0 0 1 2 4l-7.2 7.2-3.8-3.8L16.7 3.7a2.4 2.4 0 0 1 1.8-.2z" fill="#f472b6" fill-opacity="0.2" stroke="#f472b6" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M9.5 10.9c-2.5.4-4 2.2-4.2 4.6-.1 1.4-1.2 2.4-2.3 2.7 1.6 1.6 4.7 2.1 7.1.7 1.8-1 2.7-2.6 3.2-4.2z" fill="#f472b6" fill-opacity="0.35" stroke="#f472b6" stroke-width="1.7" stroke-linejoin="round"/>
+    </g>
+    <g id="ico-loop">
+      <path d="M19 8.5A7.5 7.5 0 0 0 5.6 7.4" fill="none" stroke="#2dd4bf" stroke-width="1.9" stroke-linecap="round"/>
+      <polyline points="5.2,3.8 5.5,7.6 9.3,7.3" fill="none" stroke="#2dd4bf" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M5 15.5a7.5 7.5 0 0 0 13.4 1.1" fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linecap="round"/>
+      <polyline points="18.8,20.2 18.5,16.4 14.7,16.7" fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="ico-monitor">
+      <rect x="2.5" y="3.5" width="19" height="13" rx="2" fill="#34d399" fill-opacity="0.14" stroke="#34d399" stroke-width="1.8"/>
+      <line x1="8.5" y1="20.5" x2="15.5" y2="20.5" stroke="#34d399" stroke-width="1.8" stroke-linecap="round"/>
+      <line x1="12" y1="16.5" x2="12" y2="20.5" stroke="#34d399" stroke-width="1.8"/>
+      <polygon points="10,7 10,13.5 12.2,11.6 14.5,13.2 15.4,12.2 13.1,10.6 15.6,10.3" fill="#34d399"/>
+    </g>
+    <g id="ico-db">
+      <ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" fill="#fbbf24" fill-opacity="0.2" stroke="#fbbf24" stroke-width="1.8"/>
+      <path d="M4.5 5.5v13c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-13" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+      <path d="M4.5 12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+    </g>
+    <g id="ico-shield">
+      <path d="M12 2.5L4.5 5.6v5.8c0 4.9 3.2 9.1 7.5 10.6 4.3-1.5 7.5-5.7 7.5-10.6V5.6L12 2.5z" fill="#fb7185" fill-opacity="0.16" stroke="#fb7185" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M9.2 12.2l2 2 4-4.2" fill="none" stroke="#fb7185" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </defs>
+
+  <style>
+    .title { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 24px; font-weight: 700; fill: #f8fafc; letter-spacing: -0.3px; }
+    .subtitle { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13px; fill: #94a3b8; }
+    .lane-title { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; fill: #94a3b8; }
+    .card-title { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 14.5px; font-weight: 700; fill: #f1f5f9; }
+    .card-sub { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 11.5px; fill: #cbd5e1; }
+    .body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 11.5px; fill: #cbd5e1; }
+    .mono { font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace; font-size: 10.8px; fill: #93c5fd; }
+    .mono-mint { font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace; font-size: 10.8px; fill: #5eead4; }
+    .mono-amber { font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace; font-size: 10.8px; fill: #fcd34d; }
+    .mono-violet { font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace; font-size: 10.8px; fill: #c4b5fd; }
+    .mono-coral { font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace; font-size: 10.8px; fill: #fda4af; }
+    .pill-txt { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 10.5px; font-weight: 600; fill: #e2e8f0; }
+    .arrow-lbl { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 10.5px; font-weight: 600; fill: #94a3b8; }
+  </style>
+
+  <!-- Background -->
+  <rect width="1440" height="960" fill="url(#bg-grad)"/>
+  <rect width="1440" height="960" fill="url(#grid)"/>
+
+  <!-- Header -->
+  <text x="36" y="42" class="title">AakashDive · Master System Architecture</text>
+  <text x="36" y="64" class="subtitle">Real-time Windows Desktop Computer-Use Agent — Voice/Text Ingress, Priority Preemption, Hybrid Local/Cloud CUA, Zero-GPU Memory &amp; Win32 Actuation</text>
+
+  <!-- Legend Pills -->
+  <g transform="translate(854, 26)">
+    <rect x="0" y="0" width="110" height="24" rx="12" fill="#0f2928" stroke="#2dd4bf" stroke-width="1"/>
+    <circle cx="14" cy="12" r="4" fill="#2dd4bf"/>
+    <text x="25" y="16" class="pill-txt">Ingress / Loop</text>
+
+    <rect x="118" y="0" width="102" height="24" rx="12" fill="#0c2438" stroke="#38bdf8" stroke-width="1"/>
+    <circle cx="132" cy="12" r="4" fill="#38bdf8"/>
+    <text x="143" y="16" class="pill-txt">Cloud / API</text>
+
+    <rect x="228" y="0" width="96" height="24" rx="12" fill="#1f1738" stroke="#a78bfa" stroke-width="1"/>
+    <circle cx="242" cy="12" r="4" fill="#a78bfa"/>
+    <text x="253" y="16" class="pill-txt">Local GPU</text>
+
+    <rect x="332" y="0" width="116" height="24" rx="12" fill="#2c200e" stroke="#fbbf24" stroke-width="1"/>
+    <circle cx="346" cy="12" r="4" fill="#fbbf24"/>
+    <text x="357" y="16" class="pill-txt">Cache / Memory</text>
+
+    <rect x="456" y="0" width="96" height="24" rx="12" fill="#2e111b" stroke="#fb7185" stroke-width="1"/>
+    <circle cx="470" cy="12" r="4" fill="#fb7185"/>
+    <text x="481" y="16" class="pill-txt">Guardrails</text>
+  </g>
+
+  <!-- ==================== LAYER 1: INGRESS, PREEMPTION, FAST-PATHS & COMPOSITION ==================== -->
+  <rect x="24" y="84" width="1392" height="162" rx="14" fill="url(#lane-grad)" stroke="#24344d" stroke-width="1.2"/>
+  <text x="40" y="104" class="lane-title">1 · User Ingress, Priority Preemption Fail-Safe, Tier-0 Fast-Paths &amp; Composition Continuity</text>
+
+  <!-- Card 1A: Voice & Text Ingress -->
+  <g filter="url(#shadow)">
+    <rect x="38" y="116" width="318" height="116" rx="11" fill="url(#card-grad)" stroke="#2dd4bf" stroke-width="1.3"/>
+    <use href="#ico-mic" x="52" y="128"/>
+    <text x="84" y="145" class="card-title">Voice &amp; Live HUD Ingress</text>
+    <text x="52" y="166" class="body">• STT: Whisper Small (GPU/CPU), Moonshine,</text>
+    <text x="61" y="182" class="body">Parakeet TDT, Voxtral Realtime 3 WS</text>
+    <text x="52" y="199" class="body">• Live HUD Textbox (<tspan class="mono-mint">keep_input=True</tspan>)</text>
+    <text x="52" y="217" class="mono">local_voice · voice_models · mistral_realtime</text>
+  </g>
+
+  <!-- Card 1B: Priority Preemption -->
+  <g filter="url(#shadow)">
+    <rect x="382" y="116" width="338" height="116" rx="11" fill="url(#card-grad)" stroke="#fb7185" stroke-width="1.3"/>
+    <use href="#ico-stop" x="396" y="128"/>
+    <text x="428" y="145" class="card-title">Priority Preemption Fail-Safe</text>
+    <text x="396" y="166" class="body">• <tspan class="mono-coral">PreemptionController</tspan> + <tspan class="mono-coral">CancellationToken</tspan></text>
+    <text x="396" y="182" class="body">• Tight voice barge-in, live Enter, <tspan class="mono-coral">Ctrl+E</tspan> / <tspan class="mono-coral">F8</tspan></text>
+    <text x="396" y="199" class="body">• Abort fan-out + stale <tspan class="mono-coral">epoch_event</tspan> discard</text>
+    <text x="396" y="217" class="mono-coral">app/preemption.py · app/windows_guard.py</text>
+  </g>
+
+  <!-- Card 1C: Tier-0 & Clarifier -->
+  <g filter="url(#shadow)">
+    <rect x="746" y="116" width="308" height="116" rx="11" fill="url(#card-grad)" stroke="#fbbf24" stroke-width="1.3"/>
+    <use href="#ico-bolt" x="760" y="128"/>
+    <text x="792" y="145" class="card-title">Tier-0 Fast-Paths &amp; Clarifier</text>
+    <text x="760" y="166" class="body">• 0-LLM shortcuts: tabs, media, focus, close</text>
+    <text x="760" y="182" class="body">• <tspan class="mono-amber">assess_command()</tspan> disambiguation banner</text>
+    <text x="760" y="199" class="body">• Memory commands (<tspan class="mono-amber">Remember / Forget</tspan>)</text>
+    <text x="760" y="217" class="mono-amber">quick_commands · windows_direct · clarifier</text>
+  </g>
+
+  <!-- Card 1D: Composition Continuity -->
+  <g filter="url(#shadow)">
+    <rect x="1080" y="116" width="322" height="116" rx="11" fill="url(#card-grad)" stroke="#38bdf8" stroke-width="1.3"/>
+    <use href="#ico-doc" x="1094" y="128"/>
+    <text x="1126" y="145" class="card-title">Composition Continuity &amp; Drafting</text>
+    <text x="1094" y="166" class="body">• <tspan class="mono">CompositionSession</tspan> (180s TTL, undo stack)</text>
+    <text x="1094" y="182" class="body">• 1-shot API: <tspan class="mono">mistral-large-latest</tspan> → <tspan class="mono">5-flash</tspan></text>
+    <text x="1094" y="199" class="body">• Direct paste / <tspan class="mono">Shift+Enter</tspan> · send confirm gate</text>
+    <text x="1094" y="217" class="mono">app/composition.py · app/conversation.py</text>
+  </g>
+
+  <!-- Horizontal arrows Layer 1 -->
+  <line x1="356" y1="174" x2="380" y2="174" stroke="#2dd4bf" stroke-width="2" marker-end="url(#arr-mint)"/>
+  <line x1="720" y1="174" x2="744" y2="174" stroke="#fb7185" stroke-width="2" marker-end="url(#arr-coral)"/>
+  <line x1="1054" y1="174" x2="1078" y2="174" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amber)"/>
+
+  <!-- ==================== LAYER 2: ESCALATION ROUTER & MODE BACKENDS ==================== -->
+  <rect x="24" y="268" width="1392" height="202" rx="14" fill="url(#lane-grad)" stroke="#24344d" stroke-width="1.2"/>
+  <text x="40" y="288" class="lane-title">2 · Escalation Router &amp; Swappable Policy Backends (Zero-VRAM-Reload Hybrid Execution)</text>
+
+  <!-- Card 2A: Escalation Router -->
+  <g filter="url(#shadow)">
+    <rect x="38" y="302" width="318" height="154" rx="11" fill="url(#card-grad)" stroke="#38bdf8" stroke-width="1.4"/>
+    <use href="#ico-cloud" x="52" y="314"/>
+    <use href="#ico-paint" x="80" y="314"/>
+    <text x="112" y="331" class="card-title">Cloud Escalation Router</text>
+    <text x="52" y="352" class="body">• Strictly gated: <tspan class="mono">_cloud_active() &amp;&amp; API key</tspan></text>
+    <text x="52" y="369" class="body">• Proactive: <tspan class="mono">self_intro</tspan>, <tspan class="mono">paint_art</tspan>, <tspan class="mono">complex_cua</tspan></text>
+    <text x="52" y="386" class="body">• Reactive: 1-shot <tspan class="mono">stuck_fallback</tspan> (never on stop)</text>
+    <text x="52" y="403" class="body">• Lazy 0-VRAM <tspan class="mono">_escalated_backend</tspan> keeps local</text>
+    <text x="61" y="419" class="body"><tspan class="mono-violet">llama-server.exe</tspan> warm in GPU memory</text>
+    <text x="52" y="441" class="mono">app/escalation.py · desktop_operator.py</text>
+  </g>
+
+  <!-- 4 Mode Backends -->
+  <!-- Mode 1: Mistral Realtime CUA -->
+  <g filter="url(#shadow)">
+    <rect x="382" y="302" width="246" height="154" rx="11" fill="url(#card-grad)" stroke="#38bdf8" stroke-width="1.3"/>
+    <use href="#ico-cloud" x="394" y="314"/>
+    <text x="424" y="331" class="card-title">Mistral Realtime CUA</text>
+    <rect x="394" y="340" width="90" height="18" rx="9" fill="#0c2438" stroke="#38bdf8" stroke-width="0.8"/>
+    <text x="403" y="353" class="mono">0 MiB VRAM</text>
+    <text x="394" y="374" class="body">• <tspan class="mono">mistral-5-flash</tspan> (SSE RIL v1)</text>
+    <text x="394" y="391" class="body">• Persistent HTTPS + prefix cache</text>
+    <text x="394" y="408" class="body">• UIA 48 + Adaptive Q76/Q88</text>
+    <text x="394" y="425" class="body">• Optional <tspan class="mono">voxtral-mini-tts</tspan></text>
+    <text x="394" y="443" class="mono">backends/mistral_cua.py</text>
+  </g>
+
+  <!-- Mode 2: Local 9B CUA -->
+  <g filter="url(#shadow)">
+    <rect x="642" y="302" width="246" height="154" rx="11" fill="url(#card-grad)" stroke="#a78bfa" stroke-width="1.3"/>
+    <use href="#ico-chip" x="654" y="314"/>
+    <text x="684" y="331" class="card-title">Local 9B CUA</text>
+    <rect x="654" y="340" width="102" height="18" rx="9" fill="#1f1738" stroke="#a78bfa" stroke-width="0.8"/>
+    <text x="663" y="353" class="mono-violet">~5300 MiB VRAM</text>
+    <text x="654" y="374" class="body">• <tspan class="mono-violet">Qwen3.5-9B</tspan> IQ3_XXS + LoRA</text>
+    <text x="654" y="391" class="body">• Dynamic <tspan class="mono-violet">RIL_GBNF</tspan> (0% err)</text>
+    <text x="654" y="408" class="body">• <tspan class="mono-violet">cache_prompt=True</tspan> · q8_0 KV</text>
+    <text x="654" y="425" class="body">• Auto CPU-ViT offload &lt;5.1 GB</text>
+    <text x="654" y="443" class="mono-violet">backends/local_9b_cua.py</text>
+  </g>
+
+  <!-- Mode 3: DeskForge 4B -->
+  <g filter="url(#shadow)">
+    <rect x="902" y="302" width="246" height="154" rx="11" fill="url(#card-grad)" stroke="#a78bfa" stroke-width="1.3"/>
+    <use href="#ico-chip" x="914" y="314"/>
+    <text x="944" y="331" class="card-title">DeskForge 4B Grounder</text>
+    <rect x="914" y="340" width="102" height="18" rx="9" fill="#1f1738" stroke="#a78bfa" stroke-width="0.8"/>
+    <text x="923" y="353" class="mono-violet">~4200 MiB VRAM</text>
+    <text x="914" y="374" class="body">• <tspan class="mono-violet">DeskForge-Qwen3.5-4B</tspan> Q4</text>
+    <text x="914" y="391" class="body">• AST PyAutoGUI data decode</text>
+    <text x="914" y="408" class="body">• <tspan class="mono-violet">include_ui=False</tspan> (0 ms UIA)</text>
+    <text x="914" y="425" class="body">• Dual-frame VLM <tspan class="mono-violet">verify_done()</tspan></text>
+    <text x="914" y="443" class="mono-violet">backends/deskforge.py</text>
+  </g>
+
+  <!-- Mode 4: Rules Legacy -->
+  <g filter="url(#shadow)">
+    <rect x="1162" y="302" width="240" height="154" rx="11" fill="url(#card-grad)" stroke="#64748b" stroke-width="1.3"/>
+    <use href="#ico-bolt" x="1174" y="314"/>
+    <text x="1204" y="331" class="card-title">Rules Legacy Mode</text>
+    <rect x="1174" y="340" width="112" height="18" rx="9" fill="#1e293b" stroke="#64748b" stroke-width="0.8"/>
+    <text x="1183" y="353" class="mono">0–4400 MiB VRAM</text>
+    <text x="1174" y="374" class="body">• Multi-goal preview &amp; review</text>
+    <text x="1174" y="391" class="body">• Calc, Notepad, Paint, Forms</text>
+    <text x="1174" y="408" class="body">• Optional <tspan class="mono">GUI-Owl</tspan> visual veto</text>
+    <text x="1174" y="425" class="body">• <tspan class="mono">Session</tspan> multi-turn drafts</text>
+    <text x="1174" y="443" class="mono">native_plan.py · windows_apps.py</text>
+  </g>
+
+  <!-- Layer 1 -> Layer 2 Flow -->
+  <path d="M 900 232 L 900 250 L 197 250 L 197 300" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+  <line x1="356" y1="379" x2="380" y2="379" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+  <!-- ==================== LAYER 3: CLOSED-LOOP RUNTIME, PERCEPTION & MEMORY ==================== -->
+  <rect x="24" y="492" width="1392" height="216" rx="14" fill="url(#lane-grad)" stroke="#24344d" stroke-width="1.2"/>
+  <text x="40" y="512" class="lane-title">3 · Closed-Loop CUA Runtime, Perception &amp; Zero-GPU Memory / VRAM Management</text>
+
+  <!-- Card 3A: Closed-Loop CUA Runner -->
+  <g filter="url(#shadow)">
+    <rect x="38" y="526" width="446" height="168" rx="11" fill="url(#card-grad)" stroke="#2dd4bf" stroke-width="1.3"/>
+    <use href="#ico-loop" x="52" y="538"/>
+    <text x="84" y="555" class="card-title">Closed-Loop CUA Orchestrator (O(1) Context)</text>
+    <text x="52" y="576" class="body">• Loop: <tspan class="mono-mint">observe → decide → guard → act → verify</tspan> (ring buffer = 8 steps)</text>
+    <text x="52" y="594" class="body">• Streamed RIL v1 dispatch on <tspan class="mono-mint">&gt;</tspan> / <tspan class="mono-mint">»</tspan> (max 3 chained ops/step)</text>
+    <text x="52" y="612" class="body">• Spatial + semantic <tspan class="mono-mint">LoopDetector</tspan> (drawing-aware for Paint strokes)</text>
+    <text x="52" y="630" class="body">• Tier-0B Zero-LLM DoneGate + Tier-1 Dual-Frame VLM <tspan class="mono-mint">verify_done()</tspan></text>
+    <text x="52" y="648" class="body">• Missed-click crosshair marker + <tspan class="mono-mint">recovery_hint</tspan> 2-stage escalation</text>
+    <text x="52" y="672" class="mono-mint">app/cua_loop.py · cua_protocol.py (RIL v1 OS-free contract)</text>
+  </g>
+
+  <!-- Card 3B: Perception & Caching -->
+  <g filter="url(#shadow)">
+    <rect x="506" y="526" width="442" height="168" rx="11" fill="url(#card-grad)" stroke="#fbbf24" stroke-width="1.3"/>
+    <use href="#ico-monitor" x="520" y="538"/>
+    <text x="552" y="555" class="card-title">DPI-Aware Perception &amp; Multi-Tier Cache</text>
+    <text x="520" y="576" class="body">• Per-Monitor v2 DPI + thread-local <tspan class="mono-amber">mss</tspan> / <tspan class="mono-amber">ImageGrab</tspan> capture</text>
+    <text x="520" y="594" class="body">• Model-specific <tspan class="mono-amber">smart_resize</tspan> VisionProfiles + Adaptive Q76/Q88 JPEG</text>
+    <text x="520" y="612" class="body">• Settled-frame reuse (150ms) + zero-encode <tspan class="mono-amber">QuickProbe</tspan> (dHash/ROI)</text>
+    <text x="520" y="630" class="body">• <tspan class="mono-amber">BoundedUiaScanner</tspan>: dedicated COM STA, 250ms split BFS, ≤24–48 nodes</text>
+    <text x="520" y="648" class="body">• Partial-speech <tspan class="mono-amber">prewarm_uia()</tspan> (250ms TTL) + <tspan class="mono-amber">WDA_EXCLUDEFROMCAPTURE</tspan></text>
+    <text x="520" y="672" class="mono-amber">desktop_perception.py · window_cloak.py · windows_focus.py</text>
+  </g>
+
+  <!-- Card 3C: Zero-GPU Memory & VRAM Budget -->
+  <g filter="url(#shadow)">
+    <rect x="970" y="526" width="432" height="168" rx="11" fill="url(#card-grad)" stroke="#a78bfa" stroke-width="1.3"/>
+    <use href="#ico-db" x="984" y="538"/>
+    <text x="1016" y="555" class="card-title">Zero-GPU Memory &amp; VRAM Budgeting</text>
+    <text x="984" y="576" class="body">• <tspan class="mono-violet">MemoryStore</tspan>: SQLite WAL + FTS5 + bi-temporal soft-supersede</text>
+    <text x="984" y="594" class="body">• <tspan class="mono-violet">MemoryRetriever</tspan>: 3-stage hybrid (Scope/Links + BM25 + 3-gram) &lt;3ms</text>
+    <text x="984" y="612" class="body">• <tspan class="mono-violet">MemoryConsolidator</tspan>: async CPU writer + recipe quality gates</text>
+    <text x="984" y="630" class="body">• Hard forget: FTS5 <tspan class="mono-violet">optimize/rebuild</tspan> + <tspan class="mono-violet">VACUUM</tspan> + WAL truncate</text>
+    <text x="984" y="648" class="body">• <tspan class="mono-violet">vram_budget.py</tspan>: deterministic GPU/CPU STT placement (6 GB RTX)</text>
+    <text x="984" y="672" class="mono-violet">memory_{store,retriever,consolidator}.py · vram_budget.py</text>
+  </g>
+
+  <!-- Layer 2 -> Layer 3 Arrows -->
+  <path d="M 760 456 L 760 478 L 261 478 L 261 524" fill="none" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-violet)"/>
+  <line x1="484" y1="610" x2="504" y2="610" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amber)"/>
+  <line x1="948" y1="610" x2="968" y2="610" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-violet)"/>
+
+  <!-- ==================== LAYER 4: GUARDRAILS, ACTUATION & TELEMETRY ==================== -->
+  <rect x="24" y="730" width="1392" height="206" rx="14" fill="url(#lane-grad)" stroke="#24344d" stroke-width="1.2"/>
+  <text x="40" y="750" class="lane-title">4 · Layered Safety Guardrails, Win32 Actuation &amp; Always-On Observability</text>
+
+  <!-- Card 4A: Layered Safety Guardrails -->
+  <g filter="url(#shadow)">
+    <rect x="38" y="764" width="664" height="156" rx="11" fill="url(#card-grad)" stroke="#fb7185" stroke-width="1.4"/>
+    <use href="#ico-shield" x="52" y="776"/>
+    <text x="84" y="793" class="card-title">Defense-in-Depth Safety &amp; Reliability Guardrails</text>
+    <text x="52" y="815" class="body">• <tspan font-weight="700" fill="#fda4af">Protocol Gate:</tspan> <tspan class="mono-coral">is_risky_action()</tspan> blocks <tspan class="mono-coral">Ctrl+E/F8/Alt+F4/Win+R/Shift+Del</tspan>, shells, non-HTTPS, passwords</text>
+    <text x="52" y="834" class="body">• <tspan font-weight="700" fill="#fda4af">Interactive Confirmation:</tspan> Non-blocking <tspan class="mono-coral">confirm_risky</tspan> &amp; mandatory <tspan class="mono-coral">confirm_send_draft</tspan> HUD banners</text>
+    <text x="52" y="853" class="body">• <tspan font-weight="700" fill="#fda4af">Execution Guards:</tspan> Foreground-drift check, <tspan class="mono-coral">cursor_tolerance_px=5</tspan> user-takeover yield, HUD/Debug cloak</text>
+    <text x="52" y="872" class="body">• <tspan font-weight="700" fill="#fda4af">Process Isolation:</tspan> <tspan class="mono-coral">InferenceJob</tspan> Win32 Job Object (<tspan class="mono-coral">KILL_ON_JOB_CLOSE</tspan>) + Secret/Luhn memory denylist</text>
+    <text x="52" y="896" class="mono-coral">cua_protocol.py · app/window_cloak.py · app/windows_guard.py · app/memory_store.py</text>
+  </g>
+
+  <!-- Card 4B: Win32 Actuator & Observability -->
+  <g filter="url(#shadow)">
+    <rect x="726" y="764" width="676" height="156" rx="11" fill="url(#card-grad)" stroke="#34d399" stroke-width="1.4"/>
+    <use href="#ico-monitor" x="740" y="776"/>
+    <text x="772" y="793" class="card-title">Win32 Actuator, Visual Feedback &amp; Always-On Telemetry</text>
+    <text x="740" y="815" class="body">• <tspan font-weight="700" fill="#6ee7b7">Input Stack:</tspan> <tspan class="mono-mint">DesktopActuator</tspan> → <tspan class="mono-mint">Win32InputDriver</tspan> → <tspan class="mono-mint">Mouse</tspan> (<tspan class="mono-mint">SendInput</tspan>) + native UIA pattern invoke</text>
+    <text x="740" y="834" class="body">• <tspan font-weight="700" fill="#6ee7b7">Fast Safe Typing:</tspan> Clipboard paste (&gt;24 chars, multiline) + chat-safe <tspan class="mono-mint">Shift+Enter</tspan> + eased scroll profiles</text>
+    <text x="740" y="853" class="body">• <tspan font-weight="700" fill="#6ee7b7">Settle Verify:</tspan> Multi-signal <tspan class="mono-mint">verify_settle_delta()</tspan> (global/ROI pixel delta, dHash, HWND, title, caret)</text>
+    <text x="740" y="872" class="body">• <tspan font-weight="700" fill="#6ee7b7">Observability:</tspan> Always-on <tspan class="mono-mint">SessionLog</tspan> (<tspan class="mono-mint">runs/live-logs/</tspan>), monotonic <tspan class="mono-mint">Trace</tspan>, NVML VRAM/RAM, <tspan class="mono-mint">AgentCursor</tspan></text>
+    <text x="740" y="896" class="mono-mint">desktop_actuator.py · windows_mouse.py · live_history.py · turn_trace.py · agent_cursor.py</text>
+  </g>
+
+  <!-- Layer 3 -> Layer 4 Arrows -->
+  <path d="M 261 694 L 261 762" fill="none" stroke="#fb7185" stroke-width="2" marker-end="url(#arr-coral)"/>
+  <line x1="702" y1="842" x2="724" y2="842" stroke="#34d399" stroke-width="2" marker-end="url(#arr-emerald)"/>
+  <!-- Direct Composition -> Actuator Fast-Path -->
+  <path d="M 1402 174 L 1426 174 L 1426 842 L 1404 842" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arr-sky)"/>
+  <text x="1421" y="510" class="arrow-lbl" transform="rotate(-90 1421 510)" text-anchor="middle" fill="#38bdf8">Direct Editor Paste Path</text>
+</svg>

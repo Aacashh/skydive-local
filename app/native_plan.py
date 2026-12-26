@@ -6,6 +6,7 @@ import operator
 
 FLASH = "mistral-5-flash"
 import re
+from app.api_cost import estimate_chat_tokens, record_chat_usage
 from app.planner import plan, initial
 from app.drawing import SHAPES, COLORS
 
@@ -68,10 +69,19 @@ def language_steps(request,key,system,*,trace=None,turn=None):
         response = conn.getresponse()
         if response.status!=200:
             raise RuntimeError(f"Mistral returned HTTP {response.status}. Try a local command.")
-        choice = json.loads(response.read(64000))["choices"][0]
+        payload = json.loads(response.read(64000))
+        choice = payload["choices"][0]
         content = choice["message"]["content"]
         if isinstance(content,list):
             content = "".join(c["text"] for c in content if c["type"]=="text")
+        fb_in, fb_out = estimate_chat_tokens(body["messages"], output_chars=len(content or ""))
+        record_chat_usage(
+            FLASH,
+            usage=payload.get("usage") if isinstance(payload, dict) else None,
+            fallback_prompt_tokens=fb_in,
+            fallback_completion_tokens=fb_out,
+            source="native_plan",
+        )
         obj = json.loads(content)
         steps = obj["steps"]
         if (choice["finish_reason"]!="stop" or set(obj)!={"steps"} or type(steps)!=list

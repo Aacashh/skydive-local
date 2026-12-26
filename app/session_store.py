@@ -45,17 +45,61 @@ def load(folder=HOME):
     return state, recent, True
 
 
-def save(state, history, folder=HOME):
+def _mirror_addresses(state, memory_store):
+    """Mirror verified workspace address fields into MemoryStore with co_used links."""
+    sections = {}
+    for key in FIELDS:
+        val = state.get(key, "")
+        if not val:
+            continue
+        low = key.casefold()
+        if low.startswith("shipping "):
+            sec = "shipping"
+            field_name = low.removeprefix("shipping ").strip()
+        elif low.startswith("billing "):
+            sec = "billing"
+            field_name = low.removeprefix("billing ").strip()
+        else:
+            sec = "profile"
+            field_name = low
+        slot_key = f"{sec}.{field_name.replace(' ', '_')}"
+        res = memory_store.upsert(
+            kind="profile_field",
+            scope=f"section:{sec}",
+            slot_key=slot_key,
+            value=val,
+            summary=f"{slot_key} (saved)"[:160],
+            tags=f"{sec} {field_name} workspace",
+            sensitivity="personal",
+            confirm_policy="confirm_before_fill",
+            source="verified_form",
+            confidence=0.85,
+        )
+        if res.item is not None and res.action in ("inserted", "reinforced", "superseded"):
+            sections.setdefault(sec, []).append(res.item.id)
+    for ids in sections.values():
+        for i in range(len(ids)):
+            for j in range(i + 1, len(ids)):
+                memory_store.add_link(ids[i], ids[j], "co_used", 1.0)
+                memory_store.add_link(ids[j], ids[i], "co_used", 1.0)
+
+
+def save(state, history, folder=HOME, *, memory_store=None):
     check(state)
     recent = [dict(key=h["key"], title=h["title"]) for h in history[-12:]]
     folder.mkdir(exist_ok=True, parents=True)
     temp = folder / "memory.tmp"
     temp.write_text(json.dumps(dict(state=state, recent=recent)), encoding="utf-8")
     temp.replace(folder / "memory.json")
+    if memory_store is not None:
+        _mirror_addresses(state, memory_store)
 
 
-def forget(folder=HOME):
+def forget(folder=HOME, *, memory_store=None):
     (folder / "memory.json").unlink(missing_ok=True)
+    if memory_store is not None:
+        memory_store.forget(scope="section:shipping")
+        memory_store.forget(scope="section:billing")
 
 
 def export(scene, folder=HOME):

@@ -7,6 +7,8 @@ import os
 import secrets
 import wave
 
+from app.api_cost import record_audio_usage
+
 ROOT = Path(__file__).resolve().parent.parent
 NAMES = ("MISTRAL_API_KEY", "MISTRAL_KEY")
 MODEL = "voxtral-mini-latest"
@@ -75,6 +77,12 @@ def transcribe(samples, key, cancel):
         data = json.loads(response.read(65536))
         if not isinstance(data, dict) or not isinstance(data.get("text"), str):
             raise SpeechError("Unexpected Mistral response. Try again or choose Local.")
+        record_audio_usage(
+            MODEL,
+            seconds=len(samples) / 16000.0,
+            usage=data.get("usage") if isinstance(data.get("usage"), dict) else None,
+            source="stt_batch",
+        )
         return "" if cancel.is_set() else data["text"].strip()
     except (OSError, HTTPException, ValueError):
         raise SpeechError("Mistral connection or response failed. Check network or choose Local.") from None

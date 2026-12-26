@@ -47,7 +47,10 @@ class ActivityTests(unittest.TestCase):
                 app.poll()
                 dock = app.activity
                 self.assertIn("Mistral request", dock.log.get("1.0", "end"))
-                root.iconify()
+                if root.overrideredirect():
+                    root.withdraw()
+                else:
+                    root.iconify()
                 root.update()
                 self.assertTrue(dock.win.winfo_viewable())
                 for i in range(510):

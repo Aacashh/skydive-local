@@ -4,6 +4,7 @@ from http.client import HTTPSConnection, HTTPException
 import json
 import re
 
+from app.api_cost import estimate_chat_tokens, record_chat_usage
 from app.draft import START, resolve
 from app.drawing import edit, COLORS, SHAPES
 from app.stream_plan import read_stream
@@ -185,6 +186,8 @@ def cloud(text, key, last, state, history, publish=None, cancelled=lambda: False
                 messages=[dict(role="system", content=system+" Put question first. Be concise."),
                           dict(role="user", content=json.dumps(context))],
                 response_format=dict(type="json_schema", json_schema=dict(name="plan", strict=True, schema=schema)))
+    if publish is not None:
+        body["stream_options"] = {"include_usage": True}
     if model == "mistral-5-flash":
         del body["temperature"]
         body["reasoning_effort"] = "low"
@@ -199,7 +202,21 @@ def cloud(text, key, last, state, history, publish=None, cancelled=lambda: False
             raise RuntimeError(f"Mistral returned HTTP {response.status}. Check key or retry locally.")
         if publish:
             # Custom art needs the complete bounding box before fitting the drawing.
-            plan = read_stream(response, publish if system != ART_SYSTEM else lambda _: None, cancelled)
+            stream_usage = {}
+            plan = read_stream(
+                response,
+                publish if system != ART_SYSTEM else lambda _: None,
+                cancelled,
+                usage_out=stream_usage,
+            )
+            fb_in, fb_out = estimate_chat_tokens(body["messages"], output_chars=len(json.dumps(plan)))
+            record_chat_usage(
+                model,
+                usage=stream_usage or None,
+                fallback_prompt_tokens=fb_in,
+                fallback_completion_tokens=fb_out,
+                source="planner",
+            )
         else:
             data = json.loads(response.read(100000))
             choice = data["choices"][0]
@@ -208,6 +225,14 @@ def cloud(text, key, last, state, history, publish=None, cancelled=lambda: False
             content = choice["message"]["content"]
             if isinstance(content,list):
                 content = "".join(item["text"] for item in content if item["type"]=="text")
+            fb_in, fb_out = estimate_chat_tokens(body["messages"], output_chars=len(content or ""))
+            record_chat_usage(
+                model,
+                usage=data.get("usage") if isinstance(data, dict) else None,
+                fallback_prompt_tokens=fb_in,
+                fallback_completion_tokens=fb_out,
+                source="planner",
+            )
             plan = json.loads(content)
         if (not isinstance(plan, dict) or set(plan) != {"actions", "question"}
                 or type(plan["question"]) is not str or not isinstance(plan["actions"], list)

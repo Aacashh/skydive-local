@@ -40,17 +40,62 @@ def parse(text):
     return Search(query, play, explicit)
 
 
+_COM_ERRORS = (-2147220991,)  # 0x80040201: An event was unable to invoke any of the subscribers
+
+
+def _is_com_error(exc: BaseException) -> bool:
+    """Return True for transient UIA / COM automation failures (incl. -2147220991)."""
+    if isinstance(exc, OSError):
+        if getattr(exc, "winerror", None) in _COM_ERRORS:
+            return True
+        if exc.args and isinstance(exc.args[0], int) and exc.args[0] < -2000000000:
+            return True
+    try:
+        import comtypes
+        if isinstance(exc, comtypes.COMError):
+            return True
+    except Exception:
+        pass
+    if "comerror" in type(exc).__name__.casefold():
+        return True
+    msg = str(exc).casefold()
+    return (
+        "-2147220991" in msg
+        or "unable to invoke any of the subscribers" in msg
+        or "element not available" in msg
+    )
+
+
+def _com_call(fn, default=None, *, retries: int = 1, delay: float = 0.05):
+    """Run a UIA/COM call, retrying briefly once on transient COM errors."""
+    for attempt in range(retries + 1):
+        try:
+            return fn()
+        except Exception as exc:
+            if not _is_com_error(exc):
+                raise
+            if attempt >= retries:
+                return default
+            time.sleep(delay)
+    return default
+
+
 def _url(control):
-    value = control.GetValuePattern() or control.GetLegacyIAccessiblePattern()
+    value = _com_call(control.GetValuePattern, None, retries=0)
+    if value is None:
+        value = _com_call(control.GetLegacyIAccessiblePattern, None, retries=0)
     if value:
-        parsed = urlsplit(value.Value or "")
+        raw = _com_call(lambda: value.Value or "", "", retries=0)
+        parsed = urlsplit(raw)
         if parsed.scheme=="https" and parsed.netloc.lower() in ("www.youtube.com","youtube.com"):
             return parsed
 
 
 def _walk(root, check):
     """Never descend into frames or editors. Stop on partial scans."""
-    queue = deque(root.GetChildren())
+    if root is None:
+        return
+    queue = deque(_com_call(root.GetChildren, (), retries=1) or ())
     deadline = time.monotonic()+3
     for _ in range(600):
         if not queue:
@@ -59,21 +104,108 @@ def _walk(root, check):
         if time.monotonic()>deadline:
             raise RuntimeError("YouTube view timed out.")
         node = queue.popleft()
-        if node.IsOffscreen or node.IsPassword:
-            continue
-        if node.IsEnabled:
+        try:
+            if node.IsOffscreen or node.IsPassword:
+                continue
+            enabled = node.IsEnabled
+            ctrl_type = node.ControlTypeName
+        except Exception as exc:
+            if _is_com_error(exc):
+                continue
+            raise
+        if enabled:
             yield node
-        if node.ControlTypeName not in ("DocumentControl","EditControl","ComboBoxControl","HyperlinkControl"):
-            queue.extend(node.GetChildren())
+        if ctrl_type not in ("DocumentControl","EditControl","ComboBoxControl","HyperlinkControl"):
+            children = _com_call(node.GetChildren, (), retries=0)
+            if children:
+                queue.extend(children)
     if queue:
         raise RuntimeError("Too many controls to verify YouTube.")
 
 
 def document(hwnd, check):
-    pages = [n for n in _walk(u.ControlFromHandle(hwnd),check)
-             if n.ControlTypeName=="DocumentControl"]
+    root = _com_call(lambda: u.ControlFromHandle(hwnd), None, retries=1)
+    if root is None:
+        return None
+    try:
+        pages = []
+        for n in _walk(root, check):
+            ctrl_type = _com_call(lambda node=n: node.ControlTypeName, None, retries=0)
+            if ctrl_type == "DocumentControl":
+                pages.append(n)
+    except Exception as exc:
+        if _is_com_error(exc):
+            return None
+        raise
     if len(pages)==1 and (url:=_url(pages[0])):
         return pages[0], url
+
+
+_PLAYER_BUTTONS = {
+    "pause": ("pause", "play"), "play": ("play", "pause"),
+    "mute": ("mute", "unmute"), "unmute": ("unmute", "mute"),
+    "fullscreen": ("full screen", "exit full screen"),
+    "exit_fullscreen": ("exit full screen", "full screen"),
+    "next": ("next", None), "previous": ("previous", None),
+}
+
+
+def _player_label(node):
+    # YouTube includes the shortcut in the accessible name, e.g. "Pause (k)".
+    name = " ".join(node.Name.casefold().split())
+    return re.sub(r"\s*\((?:k|m|f|shift\s*\+\s*[np])\)$", "", name)
+
+
+def playback(hwnd, action, stop, check):
+    """Invoke the focused YouTube player's requested action at most once."""
+    check()
+    page = document(hwnd, check)
+    if not page or page[1].path != "/watch" or not parse_qs(page[1].query).get("v"):
+        raise RuntimeError("Focus a YouTube video page first.")
+    doc, url = page
+    wanted, opposite = _PLAYER_BUTTONS[action]
+    mouse = Mouse(hwnd, stop, time.monotonic()+5)
+
+    def guard():
+        check()
+        mouse.check()
+        if _url(doc) != url:
+            raise RuntimeError("The YouTube page changed.")
+
+    # Stop at the player controls instead of walking all comments and suggestions.
+    for button in _walk(doc, check):
+        if button.ControlTypeName != "ButtonControl":
+            continue
+        label = _player_label(button)
+        if label not in (wanted, opposite):
+            continue
+        guard()
+        if label == opposite:
+            return  # Already in the requested state. A toggle would reverse it.
+        invoke = button.GetPattern(u.PatternId.InvokePattern)
+        if not invoke or not button.IsEnabled or button.IsOffscreen or _player_label(button) != wanted:
+            raise RuntimeError("The YouTube player control changed.")
+        guard()
+        invoke.Invoke(waitTime=0)
+
+        def confirmed():
+            if stop.is_set() or foreground() != hwnd:
+                raise RuntimeError("YouTube lost focus.")
+            if opposite is None:
+                def check_browser():
+                    if stop.is_set() or foreground() != hwnd or identity(hwnd)[0] != mouse.bound[0]:
+                        raise RuntimeError("YouTube lost focus.")
+                current = document(hwnd, check_browser)
+                if current and current[1].path == "/watch":
+                    query = parse_qs(current[1].query)
+                    return query.get("v") and query["v"] != parse_qs(url.query)["v"]
+                return False
+            guard()
+            return _player_label(button) == opposite
+
+        observe(confirmed, stop, "YouTube action sent once. Result unconfirmed.", 1.2)
+        return
+    raise RuntimeError("YouTube player control unavailable. Show the video controls and try again.")
 
 
 def _search_box(node):

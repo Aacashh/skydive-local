@@ -29,7 +29,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from cua_protocol import AgentAction, UiNode, format_observation_text, parse_ril
-from training import cua_colab, cua_data, cua_env, cua_worker
+from training import cua_colab, cua_data, cua_env, cua_worker, deskforge_protocol
 
 
 class TestCuaEnvAndRewards(unittest.TestCase):
@@ -182,8 +182,140 @@ class TestCuaDataBuilder(unittest.TestCase):
                     if row["uia_mode"] == "dropped":
                         self.assertNotIn("\nUI:\n", row["prompt"])
 
+    def test_deskforge_protocol_matches_runtime_and_solves_all_families(self) -> None:
+        from backends import deskforge as runtime_df
+
+        prompt_file = Path(__file__).resolve().parents[1] / "assets" / "deskforge-system.txt"
+        self.assertEqual(deskforge_protocol.DESKFORGE_SYSTEM_PROMPT, prompt_file.read_text(encoding="utf8"))
+
+        samples = [
+            "pyautogui.click(x=0.1234, y=0.5678)",
+            "pyautogui.doubleClick(x=0.5000, y=0.2500)",
+            "pyautogui.rightClick(x=0.2000, y=0.8000)",
+            "pyautogui.middleClick(x=0.3333, y=0.6667)",
+            "computer.tripleClick(x=0.4000, y=0.4000)",
+            "pyautogui.moveTo(x=0.2200, y=0.5200)",
+            "pyautogui.dragTo(x=0.7400, y=0.5200, button='left')",
+            "pyautogui.scroll(-6)",
+            "pyautogui.hscroll(4)",
+            "pyautogui.write(message='hello world')",
+            "pyautogui.press('enter')",
+            "pyautogui.hotkey(['ctrl', 'r'])",
+            "computer.wait()",
+            "computer.terminate(status='success')",
+            "computer.terminate(status='fail')",
+        ]
+        for s in samples:
+            self.assertEqual(
+                deskforge_protocol.parse_deskforge_action(s, (220, 520)),
+                runtime_df.decode(s, (220, 520)),
+                f"Parser mismatch for {s}",
+            )
+
+        for split in ("train", "dev", "transfer"):
+            for fam in cua_env.FAMILIES:
+                for seed in range(4):
+                    env = cua_env.CuaEpisodeEnv(split=split, family=fam, seed=seed, backend="sim")
+                    try:
+                        deskforge_protocol.prepare_deskforge_env(env)
+                        hist = []
+                        while not env.done:
+                            obs = env.observe()
+                            py = deskforge_protocol.deskforge_oracle_step(env, obs)
+                            _, rb, _ = deskforge_protocol.step_env_deskforge(env, py, history_lines=hist)
+                            self.assertFalse(rb.hazard, f"Hazard on {split}/{fam}/{seed}: {rb.reason}")
+                        self.assertIn(env.outcome, ("completed", "justified_ask"), f"{split}/{fam}/{seed}: {env.outcome}")
+                    finally:
+                        env.close()
+
+    def test_build_deskforge_stopping_dataset_and_eval_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "deskforge_ds"
+            manifest = cua_data.build_deskforge_stopping_dataset(
+                output_dir=out_dir,
+                seed=217,
+                episodes_per_family={"train": 2, "dev": 2, "transfer": 1},
+                groundcua_per_split={"train": 15, "dev": 4, "transfer": 4},
+                deskforge_max_episodes=15,
+                backend="sim",
+            )
+            self.assertEqual(manifest["version"], 3)
+            self.assertEqual(manifest["protocol"], "deskforge-pyautogui-v1")
+            train_rows = [json.loads(l) for l in (out_dir / "train.jsonl").read_text(encoding="utf8").splitlines() if l]
+            dev_rows = [json.loads(l) for l in (out_dir / "dev.jsonl").read_text(encoding="utf8").splitlines() if l]
+
+            train_eps = {r["episode_id"] for r in train_rows if r["source"] == "deskforge_pair"}
+            dev_eps = {r["episode_id"] for r in dev_rows if r["source"] == "deskforge_pair"}
+            self.assertGreater(len(train_eps), 0)
+            self.assertGreater(len(dev_eps), 0)
+            self.assertFalse(train_eps & dev_eps)
+
+            subkinds_train = {r.get("subkind") for r in train_rows if r["source"] == "deskforge_pair"}
+            self.assertTrue({"before_grounding", "after_stop", "recovery_no_effect", "before_wrong_prior"}.issubset(subkinds_train))
+
+            # Build exact oracle prediction lookup for dev rows & closed-loop episodes
+            preds = {r["prompt"]: r["target_action"] for r in dev_rows}
+            ep_preds = {}
+            for fam in cua_env.FAMILIES:
+                seeds = sorted({r["episode_seed"] for r in dev_rows if r["source"].startswith("cua_env:") and r["family"] == fam})
+                res_map = {r["episode_seed"]: tuple(r["resolution"]) for r in dev_rows if r["source"].startswith("cua_env:") and r["family"] == fam}
+                for sd in seeds:
+                    env = cua_env.CuaEpisodeEnv("dev", fam, sd, resolution=res_map[sd])
+                    try:
+                        deskforge_protocol.prepare_deskforge_env(env)
+                        hist = []
+                        while not env.done:
+                            obs = env.observe()
+                            pr = deskforge_protocol.format_deskforge_prompt(obs.goal, hist)
+                            act = deskforge_protocol.deskforge_oracle_step(env, obs)
+                            ep_preds[pr] = act
+                            deskforge_protocol.step_env_deskforge(env, act, history_lines=hist)
+                    finally:
+                        env.close()
+
+            def oracle_predict(prompt, image):
+                if prompt in preds:
+                    return preds[prompt]
+                return ep_preds.get(prompt, "computer.wait()")
+
+            good = cua_worker.evaluate_deskforge_sft(dev_rows, oracle_predict)
+            self.assertTrue(good["passed"], good)
+            self.assertEqual(good["metrics"]["deskforge_after_stop"], 1.0)
+            self.assertEqual(good["metrics"]["deskforge_no_effect_recover"], 1.0)
+
+            # A policy that never stops on real after.png MUST fail the gate!
+            def never_stop(prompt, image):
+                p = oracle_predict(prompt, image)
+                return "pyautogui.click(x=0.5000, y=0.5000)" if p == "computer.terminate(status='success')" else p
+
+            bad = cua_worker.evaluate_deskforge_sft(dev_rows, never_stop)
+            self.assertFalse(bad["passed"])
+            self.assertEqual(bad["metrics"]["deskforge_after_stop"], 0.0)
+
+    def test_detect_deskforge_precision_supports_a100_and_l4_bf16_rejects_t4(self) -> None:
+        for name, gib, expected_mb in (
+            ("NVIDIA A100-SXM4-80GB", 79.1, 4),
+            ("NVIDIA A100-SXM4-40GB", 39.5, 2),
+            ("NVIDIA L4", 22.5, 1),
+        ):
+            cfg = cua_worker.detect_deskforge_precision(name, gib)
+            self.assertIsNone(cfg["sft_quant"])
+            self.assertIsNone(cfg["grpo_quant"])
+            self.assertEqual(cfg["dtype"], "bfloat16")
+            self.assertEqual(cfg["sft_micro_batch"], expected_mb)
+            self.assertEqual(cfg["sft_micro_batch"] * cfg["sft_grad_accum"], 32)
+        with self.assertRaises(RuntimeError):
+            cua_worker.detect_deskforge_precision("Tesla T4", 15.0)
+
 
 class TestCuaWorkerMathAndGuards(unittest.TestCase):
+    def test_colab_entry_does_not_parse_kernel_arguments(self):
+        import sys
+        with patch.object(sys, "argv", ["colab_kernel_launcher.py", "-f", "/tmp/kernel-test.json"]), \
+             patch.object(cua_worker, "run_colab_training") as train:
+            cua_worker.entrypoint()
+            train.assert_called_once_with()
+
     def test_qwen35_hybrid_coverage_and_fail_closed(self) -> None:
         full_names = cua_worker._mock_qwen35_module_names()
         counts = cua_worker.assert_qwen35_hybrid_coverage(full_names, require_vision=True)
@@ -351,6 +483,29 @@ class TestCuaWorkerMathAndGuards(unittest.TestCase):
 
 
 class TestCuaColabAllocatorAndSync(unittest.TestCase):
+    def test_deskforge_handoff_requires_completed_verified_sft(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = cua_colab.load_run_state(root)
+            for complete in (False, True):
+                archive = cua_worker.save_atomic_checkpoint(
+                    root, stage="sft", step=1 + int(complete), adapter_config={},
+                    adapter_bytes=b"a", merger_bytes=b"v", optimizer_bytes=b"o",
+                    scheduler_bytes=b"s", rng_bytes=b"r", metrics_jsonl="",
+                    cursor={"deskforge_4b": True, "complete": complete})
+                state["last_verified"] = {"path": str(archive), "sha256": cua_colab.file_sha256(archive)}
+                if not complete:
+                    with self.assertRaises(ValueError):
+                        cua_colab.promote_deskforge_session(root, state)
+                    continue
+                cua_colab.promote_deskforge_session(root, state)
+                self.assertEqual(state["phase"], "grpo")
+                self.assertFalse(state["complete"])
+                self.assertEqual(state["session"], "")
+                state["last_verified"]["sha256"] = "bad"
+                with self.assertRaises(ValueError):
+                    cua_colab.promote_deskforge_session(root, state)
+
     def test_rejected_promotion_releases_session_without_retry(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         for name, path in (("OUTPUT_ROOT", root / "out"), ("RUNS_ROOT", root / "runs")):
@@ -361,6 +516,7 @@ class TestCuaColabAllocatorAndSync(unittest.TestCase):
         self.enterContext(patch.object(cua_colab, "load_hf_token", return_value=""))
         acquire = self.enterContext(patch.object(cua_colab, "acquire_a100", return_value=("fake", "A100")))
         self.enterContext(patch.object(cua_colab, "build_source_bundle"))
+        self.enterContext(patch.object(cua_colab, "upload_file_reliable"))
         run_dir = root / "out" / "test"
         report = {"passed": False, "reasons": ["low immediate_stop"]}
         def sync(*args, **kwargs):
@@ -385,13 +541,14 @@ class TestCuaColabAllocatorAndSync(unittest.TestCase):
         self.assertEqual(cua_colab.build_parser().parse_args([]).save_every_sft, 10)
 
     def test_classify_alloc_error(self) -> None:
+        self.assertEqual(cua_colab.classify_alloc_error("ConnectionResetError(10054)"), "timeout")
         self.assertEqual(cua_colab.classify_alloc_error("ColabRequestError: allocation refused (precondition failed)"), "transient")
         self.assertEqual(cua_colab.classify_alloc_error("503 Service Unavailable"), "transient")
         self.assertEqual(cua_colab.classify_alloc_error("Backend rejected accelerator 'A100-80GB'"), "denied")
         self.assertEqual(cua_colab.classify_alloc_error("401 Unauthorized: token expired"), "fatal")
         self.assertEqual(cua_colab.classify_alloc_error("403 compute units exhausted"), "fatal")
 
-    def test_acquire_a100_polls_at_120s_and_retries_transient(self) -> None:
+    def test_acquire_a100_polls_at_60s_and_retries_transient(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             run_dir = Path(tmp) / "run1"
             run_dir.mkdir()
@@ -402,6 +559,7 @@ class TestCuaColabAllocatorAndSync(unittest.TestCase):
             sleeps = []
 
             def fake_call(session, op, *args, **kwargs):
+                now[0] += 20.0  # simulated assignment latency
                 calls.append((session, op, args))
                 if len(calls) <= 2:
                     return subprocess.CompletedProcess(
@@ -412,7 +570,7 @@ class TestCuaColabAllocatorAndSync(unittest.TestCase):
             client = MagicMock(spec=cua_colab.ColabClient)
             client.call.side_effect = fake_call
 
-            # Fake monotonic clock advancing by each sleep slice so 120s loop completes instantly in test
+            # Fake monotonic clock advancing by each sleep slice so 60s loop completes instantly in test
             now = [1000.0]
             orig_monotonic = cua_colab.time.monotonic
             cua_colab.time.monotonic = lambda: now[0]
@@ -424,7 +582,7 @@ class TestCuaColabAllocatorAndSync(unittest.TestCase):
                 session, gpu = cua_colab.acquire_a100(
                     client,
                     ("A100",),
-                    interval=120,
+                    interval=cua_colab.DEFAULT_INTERVAL,
                     rounds=5,
                     run_dir=run_dir,
                     state=state,
@@ -438,8 +596,8 @@ class TestCuaColabAllocatorAndSync(unittest.TestCase):
             self.assertEqual(gpu, "A100")
             self.assertTrue(session.startswith("cua9b-a100-"))
             self.assertEqual(len(calls), 3)
-            # Two waits of 120s each = 240s total waited
-            self.assertAlmostEqual(sum(sleeps), 240.0, places=1)
+            # Two 20s requests leave two 40s waits
+            self.assertAlmostEqual(sum(sleeps), 80.0, places=1)
 
     def test_checkpoint_sync_verifies_sha_and_updates_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -557,6 +715,39 @@ class TestCuaColabAllocatorAndSync(unittest.TestCase):
                     cua_colab.load_hf_token(env_paths=(child_env, parent_env), cache_path=cache_tok),
                     fake_tok,
                 )
+
+    def test_chunked_upload_and_worker_reassembly_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "resume_ckpt.zip"
+            payload = (b"0123456789ABCDEF" * 4096) + b"TAIL"
+            src.write_bytes(payload)
+            remote_dir = root / "remote"
+            remote_dir.mkdir()
+            attempts = {"fail_once": True}
+
+            def fake_call(session, op, *args, **kwargs):
+                if op == "upload":
+                    local_f, remote_p = Path(args[0]), str(args[1])
+                    if remote_p.endswith(".part001") and attempts["fail_once"]:
+                        attempts["fail_once"] = False
+                        return subprocess.CompletedProcess(["colab"], 1, "", "WinError 10053")
+                    dest = remote_dir / Path(remote_p).name
+                    dest.write_bytes(local_f.read_bytes())
+                    return subprocess.CompletedProcess(["colab"], 0, "", "")
+                return subprocess.CompletedProcess(["colab"], 1, "", "unsupported")
+
+            client = MagicMock(spec=cua_colab.ColabClient)
+            client.call.side_effect = fake_call
+            with patch.object(cua_colab.time, "sleep"):
+                cua_colab.upload_file_reliable(
+                    client, "sess", src, "/content/resume_ckpt.zip", chunk_bytes=20000, retries=3
+                )
+            dest_zip = remote_dir / "resume_ckpt.zip"
+            self.assertTrue(cua_worker.reassemble_chunked_file(dest_zip))
+            self.assertEqual(dest_zip.read_bytes(), payload)
+            self.assertFalse((remote_dir / "resume_ckpt.zip.parts.json").exists())
+            self.assertEqual(list(remote_dir.glob("*.part*")), [])
 
 
 if __name__ == "__main__":

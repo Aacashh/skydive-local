@@ -1,0 +1,231 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900" role="img" aria-labelledby="title desc">
+  <title id="title">Deep-Dive: Caching, VRAM Budgeting, Preemption and Memory Internals</title>
+  <desc id="desc">Four-quadrant deep dive into AakashDive's multi-tier cache pipeline, 6 GB GPU/CPU VRAM co-residency budgeting, epoch-guarded preemption and COM STA thread boundaries, and SQLite WAL + FTS5 persistent memory internals.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090f1d"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="quad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#131f35"/>
+      <stop offset="100%" stop-color="#0d1628"/>
+    </linearGradient>
+    <linearGradient id="subcard" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#18253d"/>
+      <stop offset="100%" stop-color="#111b2f"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#1e293b" opacity="0.5"/>
+    </pattern>
+    <filter id="sh" x="-4%" y="-4%" width="108%" height="110%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#020617" flood-opacity="0.45"/>
+    </filter>
+    <marker id="a-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="a-cor" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fb7185"/>
+    </marker>
+    <marker id="a-mnt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2dd4bf"/>
+    </marker>
+    <marker id="a-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+
+    <!-- Icons -->
+    <g id="ic-cache">
+      <rect x="3" y="4" width="18" height="4.5" rx="1.5" fill="#fbbf24" fill-opacity="0.2" stroke="#fbbf24" stroke-width="1.6"/>
+      <rect x="3" y="10" width="18" height="4.5" rx="1.5" fill="#fbbf24" fill-opacity="0.16" stroke="#fbbf24" stroke-width="1.6"/>
+      <rect x="3" y="16" width="18" height="4.5" rx="1.5" fill="#fbbf24" fill-opacity="0.12" stroke="#fbbf24" stroke-width="1.6"/>
+    </g>
+    <g id="ic-gpu">
+      <rect x="3" y="6" width="18" height="12" rx="2" fill="#a78bfa" fill-opacity="0.18" stroke="#a78bfa" stroke-width="1.7"/>
+      <circle cx="9" cy="12" r="2.7" fill="none" stroke="#a78bfa" stroke-width="1.5"/>
+      <circle cx="16" cy="12" r="2.7" fill="none" stroke="#a78bfa" stroke-width="1.5"/>
+    </g>
+    <g id="ic-stop">
+      <polygon points="7.5,2 16.5,2 22,7.5 22,16.5 16.5,22 7.5,22 2,16.5 2,7.5" fill="#fb7185" fill-opacity="0.18" stroke="#fb7185" stroke-width="1.7"/>
+      <rect x="8.8" y="8.8" width="6.4" height="6.4" rx="1" fill="#fb7185"/>
+    </g>
+    <g id="ic-db">
+      <ellipse cx="12" cy="5.5" rx="7.5" ry="2.7" fill="#2dd4bf" fill-opacity="0.2" stroke="#2dd4bf" stroke-width="1.7"/>
+      <path d="M4.5 5.5v13c0 1.5 3.36 2.7 7.5 2.7s7.5-1.2 7.5-2.7v-13" fill="none" stroke="#2dd4bf" stroke-width="1.7"/>
+      <path d="M4.5 12c0 1.5 3.36 2.7 7.5 2.7s7.5-1.2 7.5-2.7" fill="none" stroke="#2dd4bf" stroke-width="1.4"/>
+    </g>
+  </defs>
+
+  <style>
+    .h1 { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 23px; font-weight: 700; fill: #f8fafc; }
+    .sub { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13px; fill: #94a3b8; }
+    .qh { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 15px; font-weight: 700; fill: #f1f5f9; }
+    .sh-t { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 12.5px; font-weight: 700; fill: #e2e8f0; }
+    .b { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 11.3px; fill: #cbd5e1; }
+    .sm { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 10.4px; fill: #94a3b8; }
+    .ma { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.4px; fill: #fcd34d; }
+    .mv { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.4px; fill: #c4b5fd; }
+    .mc { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.4px; fill: #fda4af; }
+    .mm { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.4px; fill: #5eead4; }
+    .ms { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.4px; fill: #7dd3fc; }
+    .bar-txt { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 10.2px; font-weight: 700; fill: #0f172a; }
+  </style>
+
+  <rect width="1440" height="900" fill="url(#bg)"/>
+  <rect width="1440" height="900" fill="url(#grid)"/>
+
+  <!-- Header -->
+  <text x="36" y="40" class="h1">Deep-Dive Internals · Cache Handling, VRAM Budgeting, Preemption &amp; Memory</text>
+  <text x="36" y="62" class="sub">Core functional mechanics powering low-latency 6 GB laptop execution, zero-stale-action cancellation, and zero-GPU persistent memory</text>
+
+  <!-- ==================== QUADRANT 1 (TOP-LEFT): MULTI-TIER CACHE PIPELINE ==================== -->
+  <g filter="url(#sh)">
+    <rect x="30" y="84" width="680" height="388" rx="14" fill="url(#quad)" stroke="#fbbf24" stroke-width="1.3"/>
+    <use href="#ic-cache" x="46" y="98"/>
+    <text x="78" y="115" class="qh" fill="#fcd34d">1 · Multi-Tier Cache Pipeline (KV, Visual, UIA &amp; Warm Backends)</text>
+
+    <!-- Tier 1: KV & Prefix Cache -->
+    <rect x="46" y="130" width="648" height="102" rx="9" fill="url(#subcard)" stroke="#38bdf8" stroke-width="1.1"/>
+    <text x="60" y="149" class="sh-t" fill="#7dd3fc">Tier 1 · LLM KV-Cache &amp; Prefix Stability</text>
+    <text x="60" y="168" class="b">• <tspan font-weight="700">Mistral Cloud:</tspan> Byte-identical <tspan class="ms">RIL_SYSTEM_PROMPT</tspan> + <tspan class="ms">prompt_cache_key=session_id</tspan> hits 64-tok blocks.</text>
+    <text x="60" y="186" class="b">• <tspan font-weight="700">Local 9B:</tspan> <tspan class="mv">cache_prompt=True</tspan>, <tspan class="mv">q8_0</tspan> KV, <tspan class="mv">--cache-ram 256</tspan>, <tspan class="mv">-fa on</tspan>, 1-frame + 8-step ring.</text>
+    <text x="60" y="204" class="b">• <tspan font-weight="700">DeskForge:</tspan> <tspan class="mv">--cache-ram 512</tspan>; opt-in <tspan class="mv">DESKFORGE_CACHE_PROMPT=1</tspan>; verifier <tspan class="mv">cache_prompt=False</tspan>.</text>
+    <text x="60" y="222" class="sm">Keeping the system prompt immutable and bounding visual context to 1 frame prevents quadratic KV growth.</text>
+
+    <!-- Tier 2: Visual & Perceptual Cache -->
+    <rect x="46" y="244" width="648" height="102" rx="9" fill="url(#subcard)" stroke="#fbbf24" stroke-width="1.1"/>
+    <text x="60" y="263" class="sh-t" fill="#fcd34d">Tier 2 · Perceptual Change Gating, Settled-Frame Reuse &amp; Adaptive JPEG</text>
+    <text x="60" y="282" class="b">• <tspan font-weight="700">Settled Reuse:</tspan> <tspan class="ma">QuickProbe</tspan> caches <tspan class="ma">_last_settled_pil</tspan>; <tspan class="ma">capture()</tspan> reuses if ≤<tspan class="ma">150 ms</tspan> &amp; same rect.</text>
+    <text x="60" y="300" class="b">• <tspan font-weight="700">Zero-Encode Diffing:</tspan> 128×72 luma delta + 16×9 tile grid + 64-bit dHash + 160px ROI (28px cursor mask).</text>
+    <text x="60" y="318" class="b">• <tspan font-weight="700">Adaptive Quality:</tspan> Rich UIA (≥6 nodes) → <tspan class="ma">JPEG Q76 4:2:0</tspan> (~3× smaller); retry / thin UIA → <tspan class="ma">Q88 4:4:4</tspan>.</text>
+    <text x="60" y="336" class="b">• <tspan font-weight="700">Verifier Frame Reuse:</tspan> If <tspan class="ma">verify_done()</tspan> returns NO, <tspan class="ma">after_obs</tspan> becomes Step N+1's <tspan class="ma">prefetched_obs</tspan>.</text>
+
+    <!-- Tier 3: UIA & Warm Instance Cache -->
+    <rect x="46" y="358" width="648" height="98" rx="9" fill="url(#subcard)" stroke="#2dd4bf" stroke-width="1.1"/>
+    <text x="60" y="377" class="sh-t" fill="#5eead4">Tier 3 · UIA Prewarm / Bypass &amp; Lazy Warm Backend Pools</text>
+    <text x="60" y="396" class="b">• <tspan font-weight="700">Speculative UIA:</tspan> <tspan class="mm">prewarm_uia()</tspan> runs during partial speech; consumed if ≤<tspan class="mm">250 ms</tspan> &amp; same HWND/title.</text>
+    <text x="60" y="414" class="b">• <tspan font-weight="700">Bypass &amp; COM Cache:</tspan> DeskForge skips UIA (<tspan class="mm">include_ui=False</tspan>); STA caches <tspan class="mm">_sta_elements</tspan> (0ms).</text>
+    <text x="60" y="432" class="b">• <tspan font-weight="700">Warm Pools:</tspan> <tspan class="mm">_cua_backend</tspan>, lazy <tspan class="mm">_escalated_backend</tspan> (0 VRAM), <tspan class="mm">_warm_voice</tspan>, keep-alive HTTPS/WS.</text>
+  </g>
+
+  <!-- ==================== QUADRANT 2 (TOP-RIGHT): VRAM BUDGETING ==================== -->
+  <g filter="url(#sh)">
+    <rect x="730" y="84" width="680" height="388" rx="14" fill="url(#quad)" stroke="#a78bfa" stroke-width="1.3"/>
+    <use href="#ic-gpu" x="746" y="98"/>
+    <text x="778" y="115" class="qh" fill="#c4b5fd">2 · VRAM Budgeting &amp; 6 GB GPU/CPU Co-Residency (vram_budget.py)</text>
+
+    <!-- Formula card -->
+    <rect x="746" y="130" width="648" height="62" rx="9" fill="url(#subcard)" stroke="#a78bfa" stroke-width="1"/>
+    <text x="760" y="149" class="b"><tspan font-weight="700" fill="#e9d5ff">Deterministic Placement:</tspan> <tspan class="mv">query_vram_mib()</tspan> caches <tspan class="mv">nvidia-smi</tspan> for <tspan class="mv">0.5 s</tspan> (<tspan class="mv">CREATE_NO_WINDOW</tspan>).</text>
+    <text x="760" y="167" class="b">• <tspan class="mv">vlm_loaded=False</tspan>: CUDA iff <tspan class="mv">free ≥ VLM_RESERVE + 500 (Whisper) + Headroom (768 | 600 DF)</tspan></text>
+    <text x="760" y="183" class="b">• <tspan class="mv">vlm_loaded=True</tspan>: skips <tspan class="mv">VLM_RESERVE</tspan> (avoids double-counting); explicit CUDA requires ≥<tspan class="mv">700 MiB</tspan> free.</text>
+
+    <!-- Visual 6144 MiB RTX 2060 Stacked Bar Chart -->
+    <rect x="746" y="204" width="648" height="176" rx="9" fill="#0b1324" stroke="#312457" stroke-width="1"/>
+    <text x="760" y="223" class="sh-t" fill="#c4b5fd">RTX 2060 6 GB (6,144 MiB) Co-Residency Footprint by Mode</text>
+
+    <!-- Scale guide: x=890 to x=1360 = 470px representing 6600 MiB (0.0712 px/MiB) -->
+    <!-- 6144 MiB line at x = 890 + 437 = 1327 -->
+    <line x1="1327" y1="234" x2="1327" y2="366" stroke="#fb7185" stroke-width="1.3" stroke-dasharray="4,3"/>
+    <text x="1323" y="242" class="mc" text-anchor="end">6144 MiB Cap</text>
+
+    <!-- Row 1: Mistral Realtime CUA -->
+    <text x="760" y="266" class="b" font-weight="700">Mistral Cloud</text>
+    <text x="760" y="280" class="sm">VLM 0 · STT GPU</text>
+    <rect x="890" y="250" width="437" height="24" rx="4" fill="#172033"/>
+    <rect x="890" y="250" width="36" height="24" rx="4" fill="#2dd4bf"/>
+    <rect x="926" y="250" width="55" height="24" rx="2" fill="#334155"/>
+    <text x="990" y="266" class="mm">500 STT + 768 Headroom → CUDA (plenty free)</text>
+
+    <!-- Row 2: DeskForge 4B -->
+    <text x="760" y="308" class="b" font-weight="700">DeskForge 4B</text>
+    <text x="760" y="322" class="sm">VLM 4200 · Hdr 600</text>
+    <rect x="890" y="292" width="437" height="24" rx="4" fill="#172033"/>
+    <rect x="890" y="292" width="299" height="24" rx="4" fill="#a78bfa"/>
+    <text x="995" y="308" class="bar-txt">DeskForge 4B (4200 MiB)</text>
+    <rect x="1189" y="292" width="43" height="24" rx="2" fill="#475569"/>
+    <rect x="1232" y="292" width="36" height="24" rx="2" fill="#2dd4bf" opacity="0.85"/>
+    <text x="1274" y="308" class="sm">5.3 GB</text>
+
+    <!-- Row 3: Local 9B CUA -->
+    <text x="760" y="350" class="b" font-weight="700">Local 9B CUA</text>
+    <text x="760" y="364" class="sm">VLM 5300 · STT CPU</text>
+    <rect x="890" y="334" width="437" height="24" rx="4" fill="#172033"/>
+    <rect x="890" y="334" width="377" height="24" rx="4" fill="#8b5cf6"/>
+    <text x="1020" y="350" class="bar-txt" fill="#f8fafc">Qwen3.5-9B IQ3_XXS (5300 MiB)</text>
+    <rect x="1267" y="334" width="55" height="24" rx="2" fill="#475569"/>
+    <text x="760" y="373" class="mc">6568 &gt; 6144 MiB → STT auto-placed on CPU (0 MiB); ViT offloads (--no-mmproj-offload) if free &lt; 5100</text>
+
+    <!-- Offload & Release Rules -->
+    <rect x="746" y="390" width="648" height="66" rx="9" fill="url(#subcard)" stroke="#475569" stroke-width="1"/>
+    <text x="760" y="409" class="b">• <tspan font-weight="700" fill="#e9d5ff">ViT Auto-Offload:</tspan> <tspan class="mv">required_vram_for_gpu_mmproj_mib()</tspan> = <tspan class="mv">max(3600, model + mmproj + 900 MiB)</tspan>.</text>
+    <text x="760" y="427" class="b">• <tspan font-weight="700" fill="#e9d5ff">Mode Switch Eviction:</tspan> Switching to a tight VLM evicts GPU STT (<tspan class="mv">_release_warm_voice()</tspan>) before warming.</text>
+    <text x="760" y="445" class="b">• <tspan font-weight="700" fill="#e9d5ff">Zero-VRAM CPU STT:</tspan> Whisper CPU, Moonshine, Parakeet TDT (ONNX) use <tspan class="mv">default_cpu_threads()</tspan> (4–8).</text>
+  </g>
+
+  <!-- ==================== QUADRANT 3 (BOTTOM-LEFT): PREEMPTION & CONCURRENCY ==================== -->
+  <g filter="url(#sh)">
+    <rect x="30" y="492" width="680" height="384" rx="14" fill="url(#quad)" stroke="#fb7185" stroke-width="1.3"/>
+    <use href="#ic-stop" x="46" y="506"/>
+    <text x="78" y="523" class="qh" fill="#fda4af">3 · Preemption, Epoch Reconciliation &amp; Thread/COM Boundaries</text>
+
+    <!-- 4 Thread Lanes -->
+    <!-- Lane 1: Tk UI Thread -->
+    <rect x="46" y="540" width="648" height="66" rx="8" fill="url(#subcard)" stroke="#38bdf8" stroke-width="1.1"/>
+    <text x="58" y="558" class="sh-t" fill="#7dd3fc">Tk Main Thread (UI + Event Pump)</text>
+    <text x="58" y="576" class="b">• Textbox stays live during execution (<tspan class="ms">controls(True, keep_input=True)</tspan>).</text>
+    <text x="58" y="593" class="b">• <tspan class="ms">poll()</tspan> (25/40/100ms) checks <tspan class="ms">ctrl.is_current(ev_epoch)</tspan> → drops stale <tspan class="ms">epoch_event</tspan> &amp; runs <tspan class="ms">pop_next()</tspan>.</text>
+
+    <!-- Lane 2: Audio / Hotkey Thread -->
+    <rect x="46" y="618" width="648" height="68" rx="8" fill="url(#subcard)" stroke="#fb7185" stroke-width="1.1"/>
+    <text x="58" y="636" class="sh-t" fill="#fda4af">Audio &amp; Emergency Hotkey Threads</text>
+    <text x="58" y="654" class="b">• <tspan class="mc">EmergencyKey</tspan> registers OS-level <tspan class="mc">Ctrl+E</tspan> (hard kill) &amp; <tspan class="mc">F8</tspan> (toggle mic) via <tspan class="mc">RegisterHotKey</tspan>.</text>
+    <text x="58" y="672" class="b">• Voice barge-in / live Enter calls <tspan class="mc">cancel_only("user_stop")</tspan> or <tspan class="mc">preempt(PriorityCommand)</tspan> (latest wins).</text>
+
+    <!-- Lane 3: CUA / Draft Worker Thread -->
+    <rect x="46" y="698" width="648" height="82" rx="8" fill="url(#subcard)" stroke="#2dd4bf" stroke-width="1.1"/>
+    <text x="58" y="716" class="sh-t" fill="#5eead4">CUA &amp; Drafting Worker Thread (CancellationToken Abort Fan-Out)</text>
+    <text x="58" y="734" class="b">• <tspan class="mm">token.cancel()</tspan> is idempotent &amp; safe; drains registered hooks (late hooks fire immediately):</text>
+    <text x="58" y="752" class="b">  1) <tspan class="mc">runner.cancel()</tspan>  2) <tspan class="mc">backend.cancel_inflight()</tspan> (<tspan class="mc">SHUT_RDWR</tspan>)  3) <tspan class="mc">tts.stop()</tspan>  4) Draft HTTPS abort</text>
+    <text x="58" y="770" class="b">• Mid-step <tspan class="mm">stop.is_set()</tspan> gates before <tspan class="mm">decide()</tspan>, inside <tspan class="mm">dispatch()</tspan>, <tspan class="mm">handle_streamed()</tspan>, and every <tspan class="mm">driver.*</tspan>.</text>
+
+    <!-- Lane 4: COM STA & Process Isolation -->
+    <rect x="46" y="792" width="648" height="68" rx="8" fill="url(#subcard)" stroke="#fbbf24" stroke-width="1.1"/>
+    <text x="58" y="810" class="sh-t" fill="#fcd34d">COM STA &amp; Subprocess Safety Boundaries</text>
+    <text x="58" y="828" class="b">• Dedicated <tspan class="ma">cua-uia-sta</tspan> + worker <tspan class="ma">UIAutomationInitializerInThread()</tspan> isolate COM apartments.</text>
+    <text x="58" y="846" class="b">• Cached Tk bools (<tspan class="ma">_cloud_enabled_cached</tspan>, <tspan class="ma">_memory_enabled_cached</tspan>); <tspan class="ma">LocalWorker</tspan> spawn isolates CUDA.</text>
+
+    <!-- Connecting vertical arrows showing preemption fan-out -->
+    <line x1="664" y1="606" x2="664" y2="617" stroke="#fb7185" stroke-width="1.8" marker-end="url(#a-cor)"/>
+    <line x1="664" y1="686" x2="664" y2="697" stroke="#fb7185" stroke-width="1.8" marker-end="url(#a-cor)"/>
+  </g>
+
+  <!-- ==================== QUADRANT 4 (BOTTOM-RIGHT): MEMORY & PURGE ==================== -->
+  <g filter="url(#sh)">
+    <rect x="730" y="492" width="680" height="384" rx="14" fill="url(#quad)" stroke="#2dd4bf" stroke-width="1.3"/>
+    <use href="#ic-db" x="746" y="506"/>
+    <text x="778" y="523" class="qh" fill="#5eead4">4 · Zero-GPU Persistent Memory (SQLite WAL + FTS5 + Quality Gates)</text>
+
+    <!-- Schema Card -->
+    <rect x="746" y="540" width="648" height="100" rx="8" fill="url(#subcard)" stroke="#2dd4bf" stroke-width="1.1"/>
+    <text x="760" y="558" class="sh-t" fill="#5eead4">SQLite WAL Schema · runs/memory/aakashdive_memory.db</text>
+    <text x="760" y="576" class="b">• <tspan class="mm">memory_items</tspan>: 5 kinds (<tspan class="mm">profile_field, preference, app_quirk, recipe, correction</tspan>), auth 1..4,</text>
+    <text x="768" y="592" class="b">unique active slot index, atomic bi-temporal soft-supersede, auto-retract at <tspan class="mc">reject_count ≥ 3</tspan>.</text>
+    <text x="760" y="610" class="b">• <tspan class="mm">memory_fts</tspan> (FTS5 Porter): <tspan font-weight="700" fill="#fda4af">no raw personal values</tspan>. <tspan class="mm">memory_links</tspan>: co_used/alias/supersedes/prereq.</text>
+    <text x="760" y="628" class="b">• <tspan class="mm">memory_events</tspan> (500-row ring). Write-time <tspan class="mc">check_secret()</tspan> blocks keys, JWTs, SSNs, Luhn cards.</text>
+
+    <!-- 3-Stage Retriever Card -->
+    <rect x="746" y="652" width="648" height="106" rx="8" fill="url(#subcard)" stroke="#38bdf8" stroke-width="1.1"/>
+    <text x="760" y="670" class="sh-t" fill="#7dd3fc">3-Stage Hybrid CPU Retriever (&lt;3 ms p95 on 500 items, 0 GPU)</text>
+    <text x="760" y="689" class="b">1. <tspan font-weight="700">Structured Scope/Slot:</tspan> Exact <tspan class="ms">app:/site:/section:</tspan> match + 1-hop <tspan class="ms">memory_links</tspan> boost (0.70).</text>
+    <text x="760" y="707" class="b">2. <tspan font-weight="700">FTS5 BM25:</tspan> Sanitized prefix lexical match over slot, tags, scope, and public summaries.</text>
+    <text x="760" y="725" class="b">3. <tspan font-weight="700">Char-3gram Jaccard:</tspan> Versioned in-memory inverted index for ASR typos (e.g. "brew" → "brave").</text>
+    <text x="760" y="743" class="ms">Score = (0.45·lex + 0.25·scope + 0.15·conf + 0.15·recency) × reject_penalty → ≤160-tok Mem:</text>
+
+    <!-- Consolidator Quality Gates & Hard Purge -->
+    <rect x="746" y="770" width="648" height="90" rx="8" fill="url(#subcard)" stroke="#fb7185" stroke-width="1.1"/>
+    <text x="760" y="788" class="sh-t" fill="#fda4af">Consolidation Quality Gates &amp; Zero-Residue Hard Forget</text>
+    <text x="760" y="807" class="b">• <tspan font-weight="700">Async Writer Queue:</tspan> Parameterizes literals (<tspan class="mm">{query}/{target}/{url}</tspan>) &amp; learns 120s recovery quirks.</text>
+    <text x="760" y="825" class="b">• <tspan font-weight="700">Recipe Hygiene:</tspan> <tspan class="mc">_is_coherent_recipe_goal()</tspan> blocks garbled ASR; coord-only needs <tspan class="mc">≥2 distinct runs</tspan>.</text>
+    <text x="760" y="843" class="b">• <tspan font-weight="700">Hard Purge:</tspan> <tspan class="mc">forget_all(hard_delete=True)</tspan> → FTS5 <tspan class="mc">optimize/rebuild</tspan> → <tspan class="mc">VACUUM</tspan> + <tspan class="mc">wal_checkpoint</tspan>.</text>
+  </g>
+</svg>

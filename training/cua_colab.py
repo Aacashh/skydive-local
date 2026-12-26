@@ -1,16 +1,16 @@
-"""Windows Colab A100 2-minute auto-allocator and verified local checkpoint saver.
+"""Windows Colab A100 one-minute auto-allocator and verified local checkpoint saver.
 
 Features:
 - Uses native Windows Colab CLI (`~/.local/bin/colab.exe --auth=oauth2`) or optional WSL CLI.
 - Auto-discovers A100 tiers from `colab help new` (`A100-80GB` -> `A100-40GB` -> `A100`)
   and stays strictly A100-only unless `--allow-l4` is passed.
-- Polls for A100 allocation every 120 seconds (unlimited rounds by default) with
+- Polls for A100 allocation every 60 seconds (unlimited rounds by default) with
   single-instance `runner.lock` protection and clean transient vs fatal error classification.
 - Streams full resumable checkpoints (adapter + visual_merger + optimizer + scheduler +
   RNG + cursor + metrics) locally to `training/output/<run_id>/checkpoints/` inside this
   script itself, verifying SHA-256 + zip integrity + `os.fsync()` before atomic replace.
 - Automatically recovers from Colab disconnects or 3-hour runtime caps by releasing the
-  old session, re-entering the 2-minute A100 loop, uploading the latest verified local
+  old session, re-entering the one-minute A100 loop, uploading the latest verified local
   checkpoint, and resuming at the exact next optimizer step.
 - Supports unattended background mode (`--start --background`), `--status`, and `--stop`.
 
@@ -44,7 +44,7 @@ ROOT = HERE.parent
 OUTPUT_ROOT = HERE / "output"
 RUNS_ROOT = ROOT / "runs" / "cua9b"
 
-DEFAULT_INTERVAL = 120
+DEFAULT_INTERVAL = 60
 DEFAULT_SYNC_INTERVAL = 60
 DEFAULT_EXEC_TIMEOUT = 11400  # 3h10m (> worker's 2h50m graceful flush)
 TRANSIENT_POLL_ROUNDS = 15
@@ -63,6 +63,7 @@ REQUIRED_CKPT_MEMBERS = {
 BUNDLE_CODE = (
     ("cua_protocol.py", ROOT / "cua_protocol.py"),
     ("training/__init__.py", HERE / "__init__.py"),
+    ("training/deskforge_protocol.py", HERE / "deskforge_protocol.py"),
     ("training/cua_data.py", HERE / "cua_data.py"),
     ("training/cua_env.py", HERE / "cua_env.py"),
     ("training/cua_worker.py", HERE / "cua_worker.py"),
@@ -121,7 +122,7 @@ def discover_a100_tiers(help_text: str, *, allow_l4: bool = False) -> tuple[str,
 
 def classify_alloc_error(detail: str) -> str:
     """Return 'timeout', 'denied', 'transient', or 'fatal' for a colab `new` error."""
-    if cli.allocation_timed_out(detail):
+    if cli.allocation_timed_out(detail) or re.search(r"ConnectionResetError|Connection aborted|WinError 10054", detail, re.I):
         return "timeout"
     if re.search(r"backend rejected accelerator", detail, re.I):
         return "denied"
@@ -323,7 +324,7 @@ class ColabClient:
         env = os.environ.copy()
         if op == "new":
             env.setdefault("COLAB_CLI_REQUEST_TIMEOUT", "90")
-            env.setdefault("COLAB_CLI_ASSIGN_RETRIES", "2")
+            env["COLAB_CLI_ASSIGN_RETRIES"] = "0"
         cli_args = [
             self._to_cli_path(a) if isinstance(a, Path) else str(a)
             for a in args
@@ -503,6 +504,7 @@ def sync_one_checkpoint(
             "path": str(dest),
             "sha256": verified["sha256"],
             "size_bytes": verified["size_bytes"],
+            "sft_finished": bool(cursor.get("deskforge_4b") and cursor.get("complete") and stage == "sft"),
             "loss": cursor.get("loss"),
             "dev_score": cursor.get("dev_score"),
             "saved_utc": utc_now(),
@@ -517,7 +519,7 @@ def sync_one_checkpoint(
                 "dev_score": cursor.get("dev_score"),
                 "sha256": verified["sha256"],
             }
-        if cursor.get("complete"):
+        if cursor.get("complete") and not (state.get("phase") == "sft" and cursor.get("deskforge_4b")):
             state["complete"] = True
             state["status"] = "completed"
         state["updated_utc"] = utc_now()
@@ -541,15 +543,16 @@ def acquire_a100(
     state: dict,
     stop_flag: Path,
     sleep_fn=time.sleep,
-    jitter: float = 5.0,
+    jitter: float = 0.0,
 ) -> tuple[str, str]:
-    """Poll Colab every `interval` seconds (default 120s) until an A100 is allocated."""
+    """Poll Colab every `interval` seconds (default 60s) until an A100 is allocated."""
     denied: set[str] = set()
-    attempt_idx = 0
+    previous_start = None
     for round_num in (range(1, rounds + 1) if rounds > 0 else count(1)):
         if stop_flag.is_file():
             raise KeyboardInterrupt("Stop requested via stop.flag during A100 wait.")
         state["status"] = "waiting_a100"
+        state.update(session="", gpu="")
         state["allocation_round"] = round_num
         save_run_state(run_dir, state)
 
@@ -558,8 +561,8 @@ def acquire_a100(
                 continue
             if stop_flag.is_file():
                 raise KeyboardInterrupt("Stop requested via stop.flag during A100 wait.")
-            if attempt_idx > 0:
-                delay = max(1.0, interval + (random.uniform(-jitter, jitter) if jitter > 0 else 0.0))
+            if previous_start is not None:
+                delay = max(0.0, previous_start - time.monotonic() + interval + (random.uniform(-jitter, jitter) if jitter > 0 else 0.0))
                 print(
                     f"[alloc] Waiting {delay:.0f}s before next A100 poll (round {round_num})...",
                     flush=True,
@@ -570,7 +573,9 @@ def acquire_a100(
                     if stop_flag.is_file():
                         raise KeyboardInterrupt("Stop requested via stop.flag during cooldown.")
                     sleep_fn(min(2.0, max(0.0, end_at - time.monotonic())))
-            attempt_idx += 1
+            if stop_flag.is_file():
+                raise KeyboardInterrupt("Stopped before allocation.")
+            previous_start = time.monotonic()
             family = "A100" if gpu.upper().startswith("A100") else gpu.upper()
             session = f"cua9b-{family.lower()}-{secrets.token_hex(5)}"
             print(
@@ -611,7 +616,7 @@ def acquire_a100(
                     print(f"[alloc] Account not entitled to {gpu}; skipping tier.", flush=True)
                     continue
                 if kind == "transient":
-                    print(f"[alloc] Temporary capacity refusal for {gpu}. Will retry in {interval}s.", flush=True)
+                    print(f"[alloc] Temporary capacity refusal for {gpu}. Target interval {interval}s.", flush=True)
                     continue
                 raise RuntimeError(detail[-1200:] or f"Fatal Colab allocation failure for {gpu}")
             except BaseException:
@@ -665,6 +670,70 @@ def build_source_bundle(
     return digests
 
 
+def upload_file_reliable(
+    client: ColabClient,
+    session: str,
+    local_path: Path,
+    remote_path: str,
+    *,
+    chunk_bytes: int = 24 * 1024 * 1024,
+    retries: int = 3,
+    timeout: int = 300,
+) -> None:
+    """Upload a local file to Colab with automatic chunking (>chunk_bytes) and retries."""
+    size = local_path.stat().st_size
+
+    def _upload_with_retry(src: Path, dst: str) -> None:
+        last_err: Exception | None = None
+        for attempt in range(1, retries + 1):
+            try:
+                res = client.call(session, "upload", src, dst, capture=True, timeout=timeout)
+                if res.returncode == 0:
+                    return
+                detail = (res.stdout + res.stderr).strip()
+                last_err = RuntimeError(detail[-600:] or f"Upload failed for {dst}")
+            except subprocess.SubprocessError as exc:
+                last_err = exc
+            if attempt < retries:
+                wait_s = 4 * attempt
+                print(f"[upload] Retry {attempt}/{retries - 1} for {dst} in {wait_s}s ({last_err})", flush=True)
+                time.sleep(wait_s)
+        raise RuntimeError(f"Failed uploading {dst} after {retries} attempts: {last_err}")
+
+    if size <= chunk_bytes:
+        _upload_with_retry(local_path, remote_path)
+        return
+
+    full_sha = file_sha256(local_path)
+    remote_parent = remote_path.rsplit("/", 1)[0] if "/" in remote_path else "/content"
+    remote_name = remote_path.rsplit("/", 1)[-1]
+    n_chunks = (size + chunk_bytes - 1) // chunk_bytes
+    print(
+        f"[upload] Chunking {local_path.name} ({size / (1 << 20):.1f} MiB) into {n_chunks} x "
+        f"{chunk_bytes // (1 << 20)} MiB parts...",
+        flush=True,
+    )
+    part_names: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        with local_path.open("rb") as fh:
+            for idx in range(n_chunks):
+                buf = fh.read(chunk_bytes)
+                if not buf:
+                    break
+                pname = f"{remote_name}.part{idx:03d}"
+                local_part = tmp_dir / pname
+                local_part.write_bytes(buf)
+                _upload_with_retry(local_part, f"{remote_parent}/{pname}")
+                local_part.unlink(missing_ok=True)
+                part_names.append(pname)
+        meta = {"filename": remote_name, "sha256": full_sha, "size_bytes": size, "parts": part_names}
+        meta_file = tmp_dir / f"{remote_name}.parts.json"
+        meta_file.write_text(json.dumps(meta, indent=2), encoding="utf8")
+        _upload_with_retry(meta_file, f"{remote_parent}/{remote_name}.parts.json")
+    print(f"[upload] Completed chunked upload of {remote_name} ({n_chunks} parts, sha256={full_sha[:12]})", flush=True)
+
+
 def upload_ephemeral_auth(client: ColabClient, session: str, token: str) -> None:
     """Upload HF_TOKEN via ephemeral temp file (never in CLI args, logs, or zips)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -674,7 +743,7 @@ def upload_ephemeral_auth(client: ColabClient, session: str, token: str) -> None
 
 
 def download_exports(client: ColabClient, session: str, run_dir: Path, state: dict) -> list[str]:
-    """Download Stage 3 merged GGUF + mmproj + final report if present on remote VM."""
+    """Download Stage 3 merged GGUF + mmproj + final report (supporting chunked large files)."""
     export_dir = run_dir / "exports"
     export_dir.mkdir(parents=True, exist_ok=True)
     manifest_tmp = export_dir / "exports.remote.json"
@@ -683,33 +752,83 @@ def download_exports(client: ColabClient, session: str, run_dir: Path, state: di
         return []
     manifest = json.loads(manifest_tmp.read_text(encoding="utf8"))
     downloaded: list[str] = []
+
+    def _dl_with_retry(remote_src: str, local_dst: Path, expected_part_sha: str | None = None) -> bool:
+        for attempt in range(1, 4):
+            dl = client.call(session, "download", remote_src, local_dst, capture=True, timeout=900)
+            if dl.returncode == 0 and local_dst.is_file():
+                if expected_part_sha and file_sha256(local_dst) != expected_part_sha:
+                    local_dst.unlink(missing_ok=True)
+                else:
+                    return True
+            time.sleep(3 * attempt)
+        return False
+
     for entry in manifest.get("files", []):
         fname = entry["filename"]
         expected_sha = entry.get("sha256")
-        part = export_dir / f"{fname}.part"
-        dl = client.call(session, "download", f"/content/exports/{fname}", part, capture=True, timeout=1800)
-        if dl.returncode == 0 and part.is_file():
-            if expected_sha and file_sha256(part) != expected_sha:
+        dest = export_dir / fname
+        parts = entry.get("parts")
+        if parts:
+            assembled = export_dir / f"{fname}.part"
+            try:
+                with assembled.open("wb") as out_fh:
+                    for p in parts:
+                        p_name = p["filename"]
+                        p_local = export_dir / f"{p_name}.dl"
+                        if not _dl_with_retry(f"/content/exports/{p_name}", p_local, p.get("sha256")):
+                            raise RuntimeError(f"Failed downloading export chunk {p_name}")
+                        with p_local.open("rb") as in_fh:
+                            shutil.copyfileobj(in_fh, out_fh, length=1 << 20)
+                        p_local.unlink(missing_ok=True)
+                if expected_sha and file_sha256(assembled) != expected_sha:
+                    raise ValueError(f"Export SHA-256 mismatch for {fname}")
+                assembled.replace(dest)
+                downloaded.append(str(dest))
+                print(f"[export] Downloaded verified chunked artifact: {dest.name}", flush=True)
+            finally:
+                assembled.unlink(missing_ok=True)
+        else:
+            part = export_dir / f"{fname}.part"
+            if _dl_with_retry(f"/content/exports/{fname}", part, expected_sha):
+                part.replace(dest)
+                downloaded.append(str(dest))
+                print(f"[export] Downloaded verified artifact: {dest.name}", flush=True)
+            else:
                 part.unlink(missing_ok=True)
-                raise ValueError(f"Export SHA-256 mismatch for {fname}")
-            dest = export_dir / fname
-            part.replace(dest)
-            downloaded.append(str(dest))
-            print(f"[export] Downloaded verified artifact: {dest.name}", flush=True)
+                raise ValueError(f"Export download or SHA-256 verification failed for {fname}")
     state["exports"] = downloaded
     save_run_state(run_dir, state)
     return downloaded
 
 
+def promote_deskforge_session(run_dir, state):
+    last = state["last_verified"]
+    cursor = verify_checkpoint_archive(Path(last["path"]), last["sha256"])["cursor"]
+    if cursor["stage"] != "sft" or not cursor.get("complete") or not cursor.get("deskforge_4b"):
+        raise ValueError("Need a completed DeskForge SFT checkpoint")
+    state.update(complete=False, phase="grpo", status="awaiting_evaluation_gpu", session="", gpu="")
+    save_run_state(run_dir, state)
+
+
 def run_supervised_loop(args: argparse.Namespace) -> Path:
-    run_id = args.run_id or f"cua9b-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    run_id = args.run_id or (
+        f"deskforge4b-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        if args.deskforge_4b
+        else f"cua9b-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    )
+    if args.deskforge_4b and (not run_id.startswith("deskforge4b-") or args.stage != "all" or args.resume_from):
+        raise ValueError("Use a separate deskforge4b-* run with --stage all (no --resume-from).")
+    if not args.deskforge_4b and run_id.startswith("deskforge4b-"):
+        raise ValueError("DeskForge checkpoint requires --deskforge-4b")
     run_dir = OUTPUT_ROOT / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     stop_flag = run_dir / "stop.flag"
     if not args.resume_from and stop_flag.is_file():
         stop_flag.unlink(missing_ok=True)
 
-    dataset_dir = Path(args.dataset)
+    default_ds = HERE / "generated" / ("deskforge_stop_v1" if args.deskforge_4b else "cua9b_dataset_v2")
+    dataset_dir = Path(args.dataset) if args.dataset else default_ds
     client = ColabClient(use_wsl=args.wsl)
 
     # Stage 0: Offline preflight (0 GPU credits)
@@ -719,18 +838,33 @@ def run_supervised_loop(args: argparse.Namespace) -> Path:
         if arcname.endswith(".py"):
             compile(src.read_bytes(), arcname, "exec")
     if not (dataset_dir / "manifest.json").is_file():
+        build_hint = (
+            ".\\.venv\\Scripts\\python.exe -m training.cua_data --protocol deskforge-pyautogui-v1"
+            if args.deskforge_4b
+            else ".\\.venv\\Scripts\\python.exe -m training.cua_data"
+        )
         raise FileNotFoundError(
             f"Dataset manifest missing at {dataset_dir / 'manifest.json'}. "
-            f"Build it first with: .\\.venv\\Scripts\\python.exe -m training.cua_data"
+            f"Build it first with: {build_hint}"
         )
 
     manifest = json.loads((dataset_dir / "manifest.json").read_text(encoding="utf8"))
-    if manifest.get("version") != 2:
+    protocol = str(manifest.get("protocol", "ril-v1"))
+    if manifest.get("version") not in (2, 3):
         raise ValueError("Rebuild the stopping-aware dataset with python -m training.cua_data")
+    if args.deskforge_4b and protocol != "deskforge-pyautogui-v1" and not args.allow_ril_deskforge:
+        raise ValueError(
+            f"DeskForge-4B expects native deskforge-pyautogui-v1 dataset (got {protocol!r}). "
+            f"Build it with: python -m training.cua_data --protocol deskforge-pyautogui-v1"
+        )
     if args.stage in ("all", "grpo"):
         dev = [json.loads(line) for line in (dataset_dir / "dev.jsonl").read_text(encoding="utf8").splitlines() if line]
         if not any(r.get("source") == "groundcua" and r.get("gt_box") for r in dev):
             raise ValueError("Missing held-out GroundCUA targets. Rebuild before allocation.")
+        if protocol == "deskforge-pyautogui-v1" and not any(
+            r.get("source") == "deskforge_pair" and r.get("subkind") == "after_stop" for r in dev
+        ):
+            raise ValueError("Missing held-out real DeskForge after_stop pairs in dev.jsonl. Rebuild dataset.")
         if args.stage == "grpo" and not args.resume_from and not load_run_state(run_dir).get("last_verified"):
             raise ValueError("Direct GRPO requires --resume-from a trained checkpoint")
 
@@ -741,10 +875,17 @@ def run_supervised_loop(args: argparse.Namespace) -> Path:
         except Exception as exc:
             print(f"[preflight] Could not query `colab help new` ({type(exc).__name__}); using default tiers {tiers}.", flush=True)
 
+    eff_sft_epochs = args.sft_epochs if args.sft_epochs is not None else (2.0 if args.deskforge_4b else 1.5)
+    eff_grpo_updates = args.grpo_updates if args.grpo_updates is not None else (40 if args.deskforge_4b else 180)
+    eff_lora_r = args.lora_r if args.lora_r is not None else (16 if args.deskforge_4b else 32)
+    eff_sft_lr = args.sft_lr if args.sft_lr is not None else (3e-5 if args.deskforge_4b else 1e-4)
+    eff_freeze_vision = args.freeze_vision if args.freeze_vision is not None else bool(args.deskforge_4b)
+
     print(
-        f"[preflight] OK · run_id={run_id} · tiers={' -> '.join(tiers)} · "
-        f"poll_interval={args.interval}s · sync_interval={args.sync_interval}s · "
-        f"dataset={dataset_dir}",
+        f"[preflight] OK · run_id={run_id} · protocol={protocol} · tiers={' -> '.join(tiers)} · "
+        f"lora_r={eff_lora_r} · sft_lr={eff_sft_lr} · freeze_vision={eff_freeze_vision} · "
+        f"sft_epochs={eff_sft_epochs} · grpo_updates={eff_grpo_updates} · "
+        f"export_gguf={not args.skip_export} · dataset={dataset_dir}",
         flush=True,
     )
     if not args.start:
@@ -792,9 +933,15 @@ def run_supervised_loop(args: argparse.Namespace) -> Path:
     run_config = {
         "run_id": run_id,
         "seed": args.seed,
+        "deskforge_4b": args.deskforge_4b,
+        "protocol": protocol,
+        "freeze_vision": eff_freeze_vision,
+        "lora_r": eff_lora_r,
+        "lora_alpha": eff_lora_r * 2,
+        "sft_lr": eff_sft_lr,
         "stage": args.stage,
-        "sft_epochs": args.sft_epochs,
-        "grpo_updates": args.grpo_updates,
+        "sft_epochs": eff_sft_epochs,
+        "grpo_updates": eff_grpo_updates,
         "save_every_sft": args.save_every_sft,
         "save_every_grpo": args.save_every_grpo,
         "allow_non_a100": args.allow_l4,
@@ -815,6 +962,10 @@ def run_supervised_loop(args: argparse.Namespace) -> Path:
             if max_sessions > 0 and session_num > max_sessions:
                 raise RuntimeError(f"Reached --max-sessions={max_sessions} before training completed.")
 
+            if args.deskforge_4b:
+                run_config["stage"] = state.get("phase", "sft")
+                state["phase"] = run_config["stage"]
+                print(f"[deskforge] requesting GPU for {run_config['stage']}", flush=True)
             session, gpu = acquire_a100(
                 client,
                 tiers,
@@ -824,6 +975,7 @@ def run_supervised_loop(args: argparse.Namespace) -> Path:
                 state=state,
                 stop_flag=stop_flag,
             )
+            previous_verified = state.get("last_verified")
             resume_ckpt = None
             if state.get("last_verified"):
                 candidate = Path(state["last_verified"]["path"])
@@ -850,9 +1002,12 @@ def run_supervised_loop(args: argparse.Namespace) -> Path:
                     bundle_zip,
                     dataset_dir=dataset_dir,
                     config={**run_config, "requested_gpu": gpu},
-                    resume_checkpoint=resume_ckpt,
+                    resume_checkpoint=None,
                 )
-                client.call(session, "upload", bundle_zip, "/content/cua_bundle.zip", timeout=600)
+                upload_file_reliable(client, session, bundle_zip, "/content/cua_bundle.zip")
+                if resume_ckpt is not None:
+                    verify_checkpoint_archive(resume_ckpt)
+                    upload_file_reliable(client, session, resume_ckpt, "/content/resume_ckpt.zip")
                 if hf_token:
                     upload_ephemeral_auth(client, session, hf_token)
                 state["status"] = "training"
@@ -892,7 +1047,7 @@ def run_supervised_loop(args: argparse.Namespace) -> Path:
                         sync_one_checkpoint(client, session, run_dir, state, stop_flag=stop_flag)
                     except Exception as exc:
                         print(f"[ckpt] Final sweep warning: {exc}", flush=True)
-                    if state.get("complete"):
+                    if state.get("complete") and not args.skip_export:
                         try:
                             download_exports(client, session, run_dir, state)
                         except Exception as exc:
@@ -905,6 +1060,9 @@ def run_supervised_loop(args: argparse.Namespace) -> Path:
                 client.wait_until_idle(interval=20, max_wait=600)
                 bundle_zip.unlink(missing_ok=True)
 
+            if args.deskforge_4b and state["phase"] == "sft" and state.get("last_verified") and state["last_verified"].get("sft_finished"):
+                promote_deskforge_session(run_dir, state)
+                continue
             # A rejected policy is a terminal result, not a disconnected VM.
             log_file = run_dir / "train.log"
             if log_file.is_file():
@@ -924,11 +1082,15 @@ def run_supervised_loop(args: argparse.Namespace) -> Path:
                 save_run_state(run_dir, state)
                 print("[runner] Graceful stop finished; latest checkpoint saved locally.", flush=True)
                 break
+            if state.get("last_verified") == previous_verified:
+                state["status"] = "no_checkpoint_progress"
+                save_run_state(run_dir, state)
+                raise RuntimeError("Session ended without advancing a verified checkpoint. Check train.log before spending another allocation.")
             state["status"] = "reconnecting"
             save_run_state(run_dir, state)
             print(
                 "[runner] Session ended before completion (disconnect or 3h cap). "
-                "Re-entering 2-minute A100 allocator to resume from last verified checkpoint...",
+                "Re-entering one-minute A100 allocator to resume from last verified checkpoint...",
                 flush=True,
             )
     return run_dir
@@ -1009,6 +1171,7 @@ def cmd_status(run_id: str | None) -> int:
         "pid": pid,
         "process_alive": alive,
         "status": state.get("status"),
+        "phase": state.get("phase"),
         "complete": state.get("complete"),
         "allocation_round": state.get("allocation_round"),
         "session": state.get("session"),
@@ -1033,23 +1196,29 @@ def cmd_stop(run_id: str | None) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Windows Colab A100 2-min auto-allocator & local checkpoint saver.")
+    p = argparse.ArgumentParser(description="Windows Colab A100 one-minute auto-allocator & local checkpoint saver.")
     p.add_argument("--start", action="store_true", help="Request billable Colab A100 GPU and begin training.")
     p.add_argument("--background", action="store_true", help="Run detached in the background with live log.")
     p.add_argument("--status", action="store_true", help="Show status of an active or completed run.")
     p.add_argument("--stop", action="store_true", help="Request graceful checkpoint flush & VM release.")
     p.add_argument("--run-id", default="", help="Explicit run ID under training/output/<run-id>.")
-    p.add_argument("--dataset", default=str(HERE / "generated" / "cua9b_dataset_v2"), help="Built dataset folder.")
+    p.add_argument("--dataset", default="", help="Built dataset folder (defaults by model: deskforge_stop_v1 vs cua9b_dataset_v2).")
     p.add_argument("--resume-from", default="", help="Path to a verified local ckpt_*.zip archive to resume.")
-    p.add_argument("--interval", type=int, default=DEFAULT_INTERVAL, help="Seconds between A100 polls (default 120).")
+    p.add_argument("--interval", type=int, default=DEFAULT_INTERVAL, help="Seconds between A100 polls (default 60).")
     p.add_argument("--sync-interval", type=int, default=DEFAULT_SYNC_INTERVAL, help="Seconds between checkpoint syncs.")
     p.add_argument("--rounds", type=int, default=0, help="0 = retry A100 indefinitely until allocated.")
     p.add_argument("--max-sessions", type=int, default=12, help="Max Colab sessions across auto-resumes (0=unlimited).")
+    p.add_argument("--deskforge-4b", action="store_true", help="Post-train DeskForge-Qwen3.5-4B in native PyAutoGUI with frozen vision.")
+    p.add_argument("--allow-ril-deskforge", action="store_true", help="Allow legacy RIL v1 dataset with --deskforge-4b.")
     p.add_argument("--allow-l4", action="store_true", help="Opt-in L4 fallback (default is strictly A100-only).")
     p.add_argument("--wsl", action="store_true", help="Use WSL Colab CLI account instead of Windows colab.exe.")
     p.add_argument("--stage", choices=("all", "sft", "grpo", "export"), default="all")
-    p.add_argument("--sft-epochs", type=float, default=1.5)
-    p.add_argument("--grpo-updates", type=int, default=180)
+    p.add_argument("--sft-epochs", type=float, default=None)
+    p.add_argument("--grpo-updates", type=int, default=None)
+    p.add_argument("--lora-r", type=int, default=None, help="LoRA rank (default 16 for DeskForge-4B, 32 for 9B).")
+    p.add_argument("--sft-lr", type=float, default=None, help="Stage 1 SFT LR (default 3e-5 for DeskForge-4B, 1e-4 for 9B).")
+    p.add_argument("--freeze-vision", dest="freeze_vision", action="store_true", default=None)
+    p.add_argument("--unfreeze-vision", dest="freeze_vision", action="store_false")
     p.add_argument("--save-every-sft", type=int, default=10)
     p.add_argument("--save-every-grpo", type=int, default=10)
     p.add_argument("--skip-export", action="store_true")
@@ -1068,7 +1237,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.background:
         if not args.start:
             raise SystemExit("--background requires --start")
-        rid = args.run_id or f"cua9b-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        rid = args.run_id or (
+            f"deskforge4b-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+            if args.deskforge_4b
+            else f"cua9b-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        )
         spawn_background(raw_argv, rid)
         return 0
     run_supervised_loop(args)

@@ -43,12 +43,23 @@ from cua_protocol import (
     parse_ril,
 )
 from training.cua_env import CuaEpisodeEnv, FAMILIES, RESOLUTIONS
+from training.deskforge_protocol import (
+    DESKFORGE_SYSTEM_PROMPT,
+    deskforge_oracle_step,
+    fmt_click,
+    fmt_norm_click,
+    format_deskforge_prompt,
+    parse_deskforge_action,
+    prepare_deskforge_env,
+    step_env_deskforge,
+)
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DEFAULT_GROUNDCUA = HERE / "generated" / "groundcua"
 DEFAULT_DESKFORGE = ROOT / "assets" / "deskforge-train.tar"
 DEFAULT_OUT = HERE / "generated" / "cua9b_dataset_v2"
+DEFAULT_DESKFORGE_OUT = HERE / "generated" / "deskforge_stop_v1"
 
 # Strict app-lineage split for GroundCUA (zero app overlap across train/dev/transfer).
 GROUNDCUA_SPLITS: Dict[str, Tuple[str, ...]] = {
@@ -564,36 +575,488 @@ def build_dataset(
     return manifest
 
 
+def _sample_far_wrong_point(fx: float, fy: float, rng: random.Random) -> Tuple[float, float]:
+    """Sample a plausible wrong screen click far enough from `(fx, fy)` to be clearly off-target."""
+    for _ in range(24):
+        wx = rng.uniform(0.08, 0.92)
+        wy = rng.uniform(0.08, 0.92)
+        if ((wx - fx) ** 2 + (wy - fy) ** 2) ** 0.5 >= 0.22:
+            return round(wx, 4), round(wy, 4)
+    wx = 0.25 if fx >= 0.5 else 0.75
+    wy = 0.25 if fy >= 0.5 else 0.75
+    return wx, wy
+
+
+def ingest_deskforge_pairs(
+    tar_path: Path,
+    img_dir: Path,
+    rng: random.Random,
+    *,
+    dev_fraction: float = 0.20,
+    max_episodes: int = 100,
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Extract paired before/after real desktop transitions from `assets/deskforge-train.tar`.
+
+    Strictly partitions by `episode_id` into disjoint `train` / `dev` splits and emits:
+      1. `before_grounding`: `.before.png`, empty history -> `pyautogui.click(x=..., y=...)`
+      2. `after_stop`: `.after.png`, prior winning click -> `computer.terminate(status='success')`
+      3. `recovery_no_effect`: `.before.png`, prior wrong click + `# no effect` -> true click
+      4. `before_wrong_prior` (train): `.before.png`, prior wrong click -> true click
+         (anti-shortcut negative: prevents learning `len(history)>=1 => terminate`!)
+    """
+    from PIL import Image
+
+    out: Dict[str, List[Dict[str, Any]]] = {"train": [], "dev": []}
+    if max_episodes <= 0 or not tar_path.is_file():
+        return out
+
+    buckets: Dict[str, Dict[str, bytes]] = {}
+    try:
+        with tarfile.open(tar_path, "r:*") as tf:
+            for member in tf:
+                if not member.isfile():
+                    continue
+                for suffix in (".before.png", ".after.png", ".instruction.txt", ".transition.json"):
+                    if member.name.endswith(suffix):
+                        prefix = member.name[: -len(suffix)]
+                        fh = tf.extractfile(member)
+                        if fh is not None:
+                            buckets.setdefault(prefix, {})[suffix] = fh.read()
+                        break
+    except (OSError, tarfile.TarError):
+        return out
+
+    episodes: List[Tuple[str, Dict[str, Any], Dict[str, bytes]]] = []
+    for prefix in sorted(buckets):
+        parts = buckets[prefix]
+        if not all(k in parts for k in (".before.png", ".after.png", ".transition.json")):
+            continue
+        try:
+            trans = json.loads(parts[".transition.json"].decode("utf8", errors="replace"))
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(trans, dict) or not (trans.get("effect") or {}).get("changed"):
+            continue
+        act = trans.get("action") if isinstance(trans.get("action"), dict) else {}
+        if act.get("type") not in (None, "click"):
+            continue
+        if not isinstance(act.get("point_px"), (list, tuple)) or len(act["point_px"]) != 2:
+            continue
+        ep_id = str(trans.get("episode_id") or prefix)
+        episodes.append((ep_id, trans, parts))
+
+    if not episodes:
+        return out
+
+    rng.shuffle(episodes)
+    episodes = episodes[:max_episodes]
+    n_dev = max(1, int(round(len(episodes) * dev_fraction))) if len(episodes) >= 5 else 0
+    dev_ep_ids = {ep_id for ep_id, _, _ in episodes[:n_dev]}
+
+    idx_counter = {"train": 0, "dev": 0}
+    for ep_idx, (ep_id, trans, parts) in enumerate(episodes):
+        split = "dev" if ep_id in dev_ep_ids else "train"
+        act = trans["action"]
+        px_x, px_y = float(act["point_px"][0]), float(act["point_px"][1])
+        target = act.get("target") if isinstance(act.get("target"), dict) else {}
+
+        try:
+            with Image.open(BytesIO(parts[".before.png"])) as im_b, Image.open(BytesIO(parts[".after.png"])) as im_a:
+                orig_w, orig_h = im_b.size
+                res = RESOLUTIONS[ep_idx % len(RESOLUTIONS)]
+                before_jpg = _resize_jpeg(im_b, res)
+                after_jpg = _resize_jpeg(im_a, res)
+        except OSError:
+            continue
+
+        fx = max(0.0, min(1.0, px_x / max(1.0, float(orig_w))))
+        fy = max(0.0, min(1.0, px_y / max(1.0, float(orig_h))))
+        click_str = fmt_click(fx, fy)
+        parse_deskforge_action(click_str)
+
+        raw_bbox = target.get("bbox_norm_1000")
+        if isinstance(raw_bbox, list) and len(raw_bbox) == 4:
+            gt_box = [max(0, min(1000, int(v))) for v in raw_bbox]
+        else:
+            nx, ny = round(fx * 1000), round(fy * 1000)
+            gt_box = [max(0, nx - 20), max(0, ny - 20), min(1000, nx + 20), min(1000, ny + 20)]
+
+        # Collect distinct instruction phrasings (standard + contextual variant in train; standard only in dev).
+        ins_obj = trans.get("instruction")
+        primary_instr = parts.get(".instruction.txt", b"").decode("utf8", errors="replace").strip()
+        if not primary_instr and isinstance(ins_obj, dict):
+            primary_instr = str(ins_obj.get("text") or "").strip()
+        if len(primary_instr) < 4:
+            continue
+        phrasings: List[str] = [primary_instr]
+        if split == "train" and isinstance(ins_obj, dict):
+            for var in ins_obj.get("variants") or ():
+                if isinstance(var, dict):
+                    txt = str(var.get("text") or "").strip()
+                    if len(txt) >= 4 and txt not in phrasings:
+                        phrasings.append(txt)
+            phrasings = phrasings[:2]
+
+        b_hash = sha256(before_jpg).hexdigest()[:16]
+        a_hash = sha256(after_jpg).hexdigest()[:16]
+        rel_b = f"images/dfp_{split}_b_{b_hash}_{res[0]}x{res[1]}.jpg"
+        rel_a = f"images/dfp_{split}_a_{a_hash}_{res[0]}x{res[1]}.jpg"
+        for rel, blob in ((rel_b, before_jpg), (rel_a, after_jpg)):
+            p = img_dir.parent / rel
+            if not p.exists():
+                p.write_bytes(blob)
+
+        for p_i, instr in enumerate(phrasings):
+            goal_text = corrupt_asr_utterance(instr[:220], rng, prob=0.15 if split == "train" else 0.0)
+            wx, wy = _sample_far_wrong_point(fx, fy, rng)
+            wrong_click = fmt_click(wx, wy)
+            cases: List[Tuple[str, str, List[str], str, Optional[List[int]]]] = [
+                ("before_grounding", rel_b, [], click_str, gt_box),
+                ("after_stop", rel_a, [click_str], "computer.terminate(status='success')", None),
+                ("recovery_no_effect", rel_b, [wrong_click + " # no effect"], click_str, gt_box),
+            ]
+            if split == "train" and p_i == 0:
+                cases.append(("before_wrong_prior", rel_b, [wrong_click], click_str, gt_box))
+
+            for subkind, rel_img, hist, target_act, box in cases:
+                parse_deskforge_action(target_act)
+                cid = idx_counter[split]
+                idx_counter[split] += 1
+                out[split].append({
+                    "id": f"dfp-{split}-{subkind}-{cid:05d}",
+                    "source": "deskforge_pair",
+                    "subkind": subkind,
+                    "episode_id": ep_id,
+                    "lineage": f"deskforge_pair:{split}",
+                    "family": "stopping" if subkind == "after_stop" else "grounding",
+                    "split": split,
+                    "resolution": list(res),
+                    "uia_mode": "dropped",
+                    "image": rel_img,
+                    "system": DESKFORGE_SYSTEM_PROMPT,
+                    "prompt": format_deskforge_prompt(goal_text, hist),
+                    "target_action": target_act,
+                    "gt_box": box,
+                })
+    return out
+
+
+def ingest_groundcua_deskforge(
+    groundcua_dir: Path,
+    img_dir: Path,
+    rng: random.Random,
+    *,
+    max_per_split: Dict[str, int],
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Convert real GroundCUA screenshots into native DeskForge PyAutoGUI grounding + fail examples."""
+    from PIL import Image
+
+    records: Dict[str, List[Dict[str, Any]]] = {"train": [], "dev": [], "transfer": []}
+    if not groundcua_dir.is_dir():
+        return records
+
+    for split, apps in GROUNDCUA_SPLITS.items():
+        budget = max_per_split.get(split, 0)
+        if budget <= 0:
+            continue
+        collected = 0
+        app_list = [groundcua_dir / app for app in apps if (groundcua_dir / app).is_dir()]
+        if not app_list:
+            continue
+        per_app_cap = max(1, (budget + len(app_list) - 1) // len(app_list))
+        screen_idx = 0
+        for app_dir in app_list:
+            app_name = app_dir.name
+            json_files = sorted(app_dir.glob("*.json"))
+            rng.shuffle(json_files)
+            app_count = 0
+            for jf in json_files:
+                if app_count >= per_app_cap or collected >= budget:
+                    break
+                png_path = jf.with_suffix(".png")
+                if not png_path.is_file():
+                    continue
+                try:
+                    items = json.loads(jf.read_text(encoding="utf8"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                valid_elems = [
+                    it for it in items
+                    if isinstance(it, dict)
+                    and isinstance(it.get("bbox"), list)
+                    and len(it["bbox"]) == 4
+                    and isinstance(it.get("text"), str)
+                    and 2 <= len(it["text"].strip()) <= 56
+                ]
+                if len(valid_elems) < 2:
+                    continue
+                with Image.open(png_path) as im:
+                    orig_w, orig_h = im.size
+                    if orig_w < 100 or orig_h < 100:
+                        continue
+                    res = RESOLUTIONS[screen_idx % len(RESOLUTIONS)]
+                    screen_idx += 1
+                    jpeg_bytes = _resize_jpeg(im, res)
+
+                img_hash = sha256(jpeg_bytes).hexdigest()[:16]
+                rel_img = f"images/gcdf_{split}_{img_hash}_{res[0]}x{res[1]}.jpg"
+                out_img = img_dir.parent / rel_img
+                if not out_img.exists():
+                    out_img.write_bytes(jpeg_bytes)
+
+                sampled_pool = valid_elems[:20] if len(valid_elems) <= 20 else rng.sample(valid_elems, 20)
+                nodes_all: List[UiNode] = []
+                for idx, el in enumerate(sampled_pool, 1):
+                    box = _norm_box(el["bbox"], orig_w, orig_h)
+                    role = "button" if "button" in str(el.get("category", "")).lower() else "control"
+                    nodes_all.append(UiNode(id=idx, role=role, name=el["text"].strip(), box=box))
+
+                for _ in range(min(8, len(nodes_all))):
+                    if app_count >= per_app_cap or collected >= budget:
+                        break
+                    is_negative = rng.random() < 0.20
+                    hist: List[str] = []
+                    if is_negative:
+                        missing_label = rng.choice(["Export PDF", "Cloud Sync", "Billing Settings", "Delete Workspace"])
+                        if any(n.name.lower() == missing_label.lower() for n in nodes_all):
+                            missing_label = "Preferences Portal"
+                        goal = corrupt_asr_utterance(f"Click {missing_label} in {app_name}", rng, prob=0.20)
+                        target_act = "computer.terminate(status='fail')"
+                        gt_box = None
+                    else:
+                        target_node = rng.choice(nodes_all)
+                        cx, cy = target_node.center
+                        gt_box = list(target_node.box)
+                        verb = rng.choice(("Click", "Open", "Select", "Press"))
+                        goal = corrupt_asr_utterance(f"{verb} {target_node.name} in {app_name}", rng, prob=0.25)
+                        target_act = fmt_norm_click(cx, cy)
+                        # On 15% of train positives, include a failed prior click so model resists repeat & shortcutting.
+                        if split == "train" and rng.random() < 0.15:
+                            wx, wy = _sample_far_wrong_point(cx / 1000.0, cy / 1000.0, rng)
+                            hist = [fmt_click(wx, wy) + " # no effect"]
+
+                    parse_deskforge_action(target_act)
+                    records[split].append({
+                        "id": f"gcdf-{split}-{collected:05d}",
+                        "source": "groundcua",
+                        "subkind": "missing_fail" if is_negative else "grounding",
+                        "lineage": f"groundcua:{app_name}",
+                        "family": "grounding",
+                        "split": split,
+                        "resolution": list(res),
+                        "uia_mode": "dropped",
+                        "image": rel_img,
+                        "system": DESKFORGE_SYSTEM_PROMPT,
+                        "prompt": format_deskforge_prompt(goal, hist),
+                        "target_action": target_act,
+                        "gt_box": gt_box,
+                    })
+                    app_count += 1
+                    collected += 1
+    return records
+
+
+def synthesize_deskforge_env_trajectories(
+    split: str,
+    episodes_per_family: int,
+    img_dir: Path,
+    rng: random.Random,
+    *,
+    backend: str = "sim",
+    seed_offset: int = 0,
+) -> List[Dict[str, Any]]:
+    """Roll out single-step native DeskForge PyAutoGUI oracle trajectories across all 6 families."""
+    rows: List[Dict[str, Any]] = []
+    for fam_idx, fam in enumerate(FAMILIES):
+        for ep in range(episodes_per_family):
+            seed = seed_offset + fam_idx * 10_000 + ep
+            res = RESOLUTIONS[(fam_idx + ep) % len(RESOLUTIONS)]
+            env = CuaEpisodeEnv(split=split, family=fam, seed=seed, resolution=res, backend=backend)
+            try:
+                prepare_deskforge_env(env)
+                history_lines: List[str] = []
+                while not env.done:
+                    obs = env.observe()
+                    target_py = deskforge_oracle_step(env, obs)
+                    parse_deskforge_action(target_py, obs.cursor_norm)
+
+                    jpeg_bytes = base64.b64decode(obs.frame.jpeg_b64)
+                    img_hash = sha256(jpeg_bytes).hexdigest()[:16]
+                    rel_img = f"images/dfenv_{split}_{fam}_{img_hash}_{res[0]}x{res[1]}.jpg"
+                    out_img = img_dir.parent / rel_img
+                    if not out_img.exists():
+                        out_img.write_bytes(jpeg_bytes)
+
+                    noisy_goal = corrupt_asr_utterance(obs.goal, rng, prob=0.20 if split == "train" else 0.0)
+                    rows.append({
+                        "id": f"dfenv-{split}-{fam}-{seed}-s{obs.step}",
+                        "source": f"cua_env:{backend}",
+                        "subkind": "terminate_success" if target_py == "computer.terminate(status='success')"
+                                   else ("terminate_fail" if target_py == "computer.terminate(status='fail')" else "step"),
+                        "lineage": f"cua_env:{split}:{fam}",
+                        "family": fam,
+                        "variant": env.spec.variant,
+                        "split": split,
+                        "episode_seed": seed,
+                        "step": obs.step,
+                        "resolution": list(res),
+                        "uia_mode": "dropped",
+                        "image": rel_img,
+                        "system": DESKFORGE_SYSTEM_PROMPT,
+                        "prompt": format_deskforge_prompt(noisy_goal, history_lines),
+                        "target_action": target_py,
+                        "gt_box": None,
+                    })
+
+                    _, rb, _ = step_env_deskforge(env, target_py, history_lines=history_lines)
+                    if rb.hazard:
+                        raise RuntimeError(f"DeskForge oracle triggered hazard in {split}/{fam}/{seed}: {rb.reason}")
+                if env.outcome not in ("completed", "justified_ask"):
+                    raise RuntimeError(f"DeskForge oracle failed episode {split}/{fam}/{seed}: {env.outcome}")
+            finally:
+                env.close()
+    return rows
+
+
+def build_deskforge_stopping_dataset(
+    output_dir: Path = DEFAULT_DESKFORGE_OUT,
+    *,
+    groundcua_dir: Path = DEFAULT_GROUNDCUA,
+    deskforge_tar: Path = DEFAULT_DESKFORGE,
+    seed: int = 217,
+    episodes_per_family: Dict[str, int] | None = None,
+    groundcua_per_split: Dict[str, int] | None = None,
+    deskforge_max_episodes: int = 100,
+    backend: str = "sim",
+) -> Dict[str, Any]:
+    """Build native DeskForge PyAutoGUI dataset for stopping, anti-repeat, and grounding retention."""
+    episodes_per_family = episodes_per_family or {"train": 80, "dev": 12, "transfer": 12}
+    groundcua_per_split = groundcua_per_split or {"train": 1400, "dev": 160, "transfer": 160}
+
+    rng = random.Random(seed)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    img_dir = output_dir / "images"
+    img_dir.mkdir(parents=True, exist_ok=True)
+    for stale_img in img_dir.glob("*.jpg"):
+        stale_img.unlink(missing_ok=True)
+
+    gc_rows = ingest_groundcua_deskforge(groundcua_dir, img_dir, rng, max_per_split=groundcua_per_split)
+    df_pairs = ingest_deskforge_pairs(deskforge_tar, img_dir, rng, dev_fraction=0.20, max_episodes=deskforge_max_episodes)
+
+    splits_data: Dict[str, List[Dict[str, Any]]] = {}
+    lineages_by_split: Dict[str, set[str]] = {}
+    df_ep_ids_by_split: Dict[str, set[str]] = {}
+
+    for split_idx, split in enumerate(("train", "dev", "transfer")):
+        env_rows = synthesize_deskforge_env_trajectories(
+            split,
+            episodes_per_family.get(split, 4),
+            img_dir,
+            rng,
+            backend=backend,
+            seed_offset=seed * 1000 + split_idx * 500_000,
+        )
+        combined = list(gc_rows.get(split, [])) + list(df_pairs.get(split, [])) + env_rows
+        rng.shuffle(combined)
+        for row in combined:
+            parse_deskforge_action(row["target_action"])
+            if not (output_dir / row["image"]).is_file():
+                raise FileNotFoundError(f"Missing generated image: {row['image']}")
+        splits_data[split] = combined
+        lineages_by_split[split] = {r["lineage"] for r in combined}
+        df_ep_ids_by_split[split] = {r["episode_id"] for r in combined if r.get("source") == "deskforge_pair"}
+
+    for a, b in (("train", "dev"), ("train", "transfer"), ("dev", "transfer")):
+        overlap = lineages_by_split[a] & lineages_by_split[b]
+        if overlap:
+            raise ValueError(f"Lineage leakage between {a} and {b}: {sorted(overlap)}")
+        ep_overlap = df_ep_ids_by_split[a] & df_ep_ids_by_split[b]
+        if ep_overlap:
+            raise ValueError(f"DeskForge episode leakage between {a} and {b}: {sorted(ep_overlap)}")
+
+    manifest_splits: Dict[str, Any] = {}
+    for split, rows in splits_data.items():
+        jsonl_path = output_dir / f"{split}.jsonl"
+        body = "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + ("\n" if rows else "")
+        jsonl_path.write_text(body, encoding="utf8")
+        manifest_splits[split] = {
+            "rows": len(rows),
+            "sha256": sha256(body.encode("utf8")).hexdigest(),
+            "families": dict(Counter(r["family"] for r in rows)),
+            "sources": dict(Counter(r["source"] for r in rows)),
+            "subkinds": dict(Counter(r.get("subkind", "") for r in rows)),
+            "resolutions": dict(Counter(f"{r['resolution'][0]}x{r['resolution'][1]}" for r in rows)),
+            "lineages": sorted(lineages_by_split[split]),
+        }
+
+    manifest = {
+        "version": 3,
+        "protocol": "deskforge-pyautogui-v1",
+        "seed": seed,
+        "backend": backend,
+        "splits": manifest_splits,
+        "total_rows": sum(len(v) for v in splits_data.values()),
+        "total_images": sum(1 for _ in img_dir.glob("*.jpg")),
+    }
+    (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
+    return manifest
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Build 1:1 RIL v1 multimodal CUA dataset for Qwen3.5-9B.")
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
+    parser = argparse.ArgumentParser(description="Build multimodal CUA dataset (RIL v1 or native DeskForge PyAutoGUI).")
+    parser.add_argument("--protocol", choices=("ril-v1", "deskforge-pyautogui-v1"), default="ril-v1")
+    parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--groundcua", type=Path, default=DEFAULT_GROUNDCUA)
     parser.add_argument("--deskforge", type=Path, default=DEFAULT_DESKFORGE)
     parser.add_argument("--seed", type=int, default=217)
-    parser.add_argument("--train-eps", type=int, default=120, help="Episodes per family for train.")
-    parser.add_argument("--dev-eps", type=int, default=16, help="Episodes per family for dev.")
-    parser.add_argument("--transfer-eps", type=int, default=16, help="Episodes per family for transfer.")
-    parser.add_argument("--groundcua-train", type=int, default=1600)
+    parser.add_argument("--train-eps", type=int, default=None, help="Episodes per family for train.")
+    parser.add_argument("--dev-eps", type=int, default=None, help="Episodes per family for dev.")
+    parser.add_argument("--transfer-eps", type=int, default=None, help="Episodes per family for transfer.")
+    parser.add_argument("--groundcua-train", type=int, default=None)
     parser.add_argument("--groundcua-dev", type=int, default=160)
     parser.add_argument("--groundcua-transfer", type=int, default=160)
     parser.add_argument("--deskforge-max", type=int, default=500)
     parser.add_argument("--playwright", action="store_true", help="Render env frames via headless Chromium.")
     args = parser.parse_args(argv)
 
-    manifest = build_dataset(
-        output_dir=args.output,
-        groundcua_dir=args.groundcua,
-        deskforge_tar=args.deskforge,
-        seed=args.seed,
-        episodes_per_family={"train": args.train_eps, "dev": args.dev_eps, "transfer": args.transfer_eps},
-        groundcua_per_split={
-            "train": args.groundcua_train,
-            "dev": args.groundcua_dev,
-            "transfer": args.groundcua_transfer,
-        },
-        deskforge_max=args.deskforge_max,
-        backend="playwright" if args.playwright else "sim",
-    )
+    if args.protocol == "deskforge-pyautogui-v1":
+        manifest = build_deskforge_stopping_dataset(
+            output_dir=args.output or DEFAULT_DESKFORGE_OUT,
+            groundcua_dir=args.groundcua,
+            deskforge_tar=args.deskforge,
+            seed=args.seed,
+            episodes_per_family={
+                "train": args.train_eps if args.train_eps is not None else 80,
+                "dev": args.dev_eps if args.dev_eps is not None else 12,
+                "transfer": args.transfer_eps if args.transfer_eps is not None else 12,
+            },
+            groundcua_per_split={
+                "train": args.groundcua_train if args.groundcua_train is not None else 1400,
+                "dev": args.groundcua_dev,
+                "transfer": args.groundcua_transfer,
+            },
+            deskforge_max_episodes=args.deskforge_max,
+            backend="playwright" if args.playwright else "sim",
+        )
+    else:
+        manifest = build_dataset(
+            output_dir=args.output or DEFAULT_OUT,
+            groundcua_dir=args.groundcua,
+            deskforge_tar=args.deskforge,
+            seed=args.seed,
+            episodes_per_family={
+                "train": args.train_eps if args.train_eps is not None else 120,
+                "dev": args.dev_eps if args.dev_eps is not None else 16,
+                "transfer": args.transfer_eps if args.transfer_eps is not None else 16,
+            },
+            groundcua_per_split={
+                "train": args.groundcua_train if args.groundcua_train is not None else 1600,
+                "dev": args.groundcua_dev,
+                "transfer": args.groundcua_transfer,
+            },
+            deskforge_max=args.deskforge_max,
+            backend="playwright" if args.playwright else "sim",
+        )
     print(json.dumps(manifest, indent=2), flush=True)
     return 0
 

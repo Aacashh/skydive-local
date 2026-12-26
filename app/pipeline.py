@@ -233,13 +233,42 @@ def read_wav(path):
     return resample(samples.astype(np.float32) / 32768, rate)
 
 
+MAX_CONSECUTIVE_OVERFLOWS = 5
+
+
+def _resample_sinc(samples, source_rate, target_rate):
+    ratio = target_rate / source_rate
+    out_len = round(len(samples) * ratio)
+    if out_len <= 0:
+        return np.empty(0, dtype=np.float32)
+    filtered = samples.astype(np.float64, copy=False)
+    if ratio < 1.0:
+        cutoff = 0.45 * ratio  # normalized to source sample rate
+        half = max(8, int(round(4.0 / cutoff)))
+        idx = np.arange(-half, half + 1, dtype=np.float64)
+        kernel = np.sinc(2.0 * cutoff * idx) * np.blackman(len(idx))
+        kernel /= np.sum(kernel)
+        filtered = np.convolve(filtered, kernel, mode="same")
+    pos = np.arange(out_len, dtype=np.float64) * (source_rate / target_rate)
+    return np.interp(pos, np.arange(len(filtered), dtype=np.float64), filtered).astype(np.float32)
+
+
 def resample(samples, source_rate):
-    if source_rate == RATE:
-        return samples
-    return np.interp(
-        np.arange(round(len(samples) * RATE / source_rate)) * (source_rate / RATE),
-        np.arange(len(samples)), samples,
-    ).astype(np.float32)
+    arr = np.asarray(samples, dtype=np.float32).ravel()
+    if source_rate == RATE or arr.size == 0:
+        return arr
+    try:
+        import av
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=RATE)
+        frame = av.AudioFrame.from_ndarray(arr[None, :], format="flt", layout="mono")
+        frame.sample_rate = int(source_rate)
+        chunks = [f.to_ndarray().ravel() for f in resampler.resample(frame)]
+        chunks.extend(f.to_ndarray().ravel() for f in resampler.resample(None))
+        if chunks:
+            return np.concatenate(chunks).astype(np.float32, copy=False)
+    except Exception:
+        pass
+    return _resample_sinc(arr, source_rate, RATE)
 
 
 def replay(samples, cancel=None):
@@ -256,20 +285,66 @@ def replay(samples, cancel=None):
         yield samples[offset:end]
 
 
-def microphone(seconds, device=None):
+class _StreamingResampler:
+    """Persistent anti-aliased mono resampler for contiguous microphone blocks."""
+
+    def __init__(self, source_rate, target_rate=RATE):
+        self.source_rate = int(source_rate)
+        self.target_rate = int(target_rate)
+        self._av = None
+        self._resampler = None
+        if self.source_rate != self.target_rate:
+            try:
+                import av
+                self._av = av
+                self._resampler = av.AudioResampler(format="flt", layout="mono", rate=self.target_rate)
+            except Exception:
+                self._av = None
+                self._resampler = None
+
+    def process(self, block):
+        arr = np.asarray(block, dtype=np.float32).ravel()
+        if self.source_rate == self.target_rate or arr.size == 0:
+            return arr
+        if self._resampler is not None and self._av is not None:
+            frame = self._av.AudioFrame.from_ndarray(arr[None, :], format="flt", layout="mono")
+            frame.sample_rate = self.source_rate
+            chunks = [f.to_ndarray().ravel() for f in self._resampler.resample(frame)]
+            if chunks:
+                return np.concatenate(chunks).astype(np.float32, copy=False)
+            return np.empty(0, dtype=np.float32)
+        return resample(arr, self.source_rate)
+
+
+def microphone(seconds, device=None, *, raise_on_overflow: bool = True):
+    import logging
     import sounddevice as sd
+    log = logging.getLogger(__name__)
     sample_rate = RATE
     try:
         sd.check_input_settings(device=device, channels=1, dtype="float32", samplerate=RATE)
     except sd.PortAudioError:
         sample_rate = int(sd.query_devices(device, "input")["default_samplerate"])
+    resampler = _StreamingResampler(sample_rate, RATE) if sample_rate != RATE else None
+    consecutive_overflows = 0
     with sd.InputStream(device=device, samplerate=sample_rate, channels=1, dtype="float32",
                         latency="high", blocksize=round(sample_rate / 50)) as stream:
         for _ in range(round(seconds * 50)):
             samples, overflow = stream.read(round(sample_rate / 50))
             if overflow:
-                raise RuntimeError("Microphone capture overran. Repeat the utterance.")
-            yield resample(samples[:, 0], sample_rate)
+                consecutive_overflows += 1
+                if consecutive_overflows <= MAX_CONSECUTIVE_OVERFLOWS or consecutive_overflows % 50 == 0:
+                    log.warning(
+                        "Microphone capture overflow (%d consecutive); skipping block and recovering",
+                        consecutive_overflows,
+                    )
+                if raise_on_overflow and consecutive_overflows >= MAX_CONSECUTIVE_OVERFLOWS:
+                    raise RuntimeError("Microphone capture overran. Repeat the utterance.")
+                continue
+            consecutive_overflows = 0
+            out = resampler.process(samples[:, 0]) if resampler is not None else np.asarray(samples[:, 0], dtype=np.float32)
+            if out.size:
+                yield out
 
 
 class LocalQwen(AbstractContextManager):

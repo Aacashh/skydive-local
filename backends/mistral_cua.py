@@ -1,8 +1,8 @@
 """Full Mistral Realtime CUA backend (Vision + RIL v1 SSE + Prompt Caching + Optional TTS).
 
 Implements `cua_protocol.PolicyBackend` over a persistent keep-alive HTTPS
-connection to `api.mistral.ai/v1/chat/completions`, streaming RIL v1 actions
-token-by-token through `StreamingRilParser` with immediate socket abort on
+connection to `api.mistral.ai/v1/chat/completions`, streaming responses
+and validating each RIL block before dispatch, with immediate socket abort on
 `cancel_inflight()`.
 """
 from __future__ import annotations
@@ -16,6 +16,7 @@ import socket
 import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 from cua_protocol import (
     AgentAction,
@@ -24,14 +25,42 @@ from cua_protocol import (
     StreamingRilParser,
     format_observation_text,
 )
+from app.api_cost import (
+    estimate_chat_tokens,
+    record_chat_usage,
+    record_tts_usage,
+)
 
 API_HOST = "api.mistral.ai"
+DEFAULT_CHAT_PATH = "/v1/chat/completions"
 DEFAULT_MODEL = "mistral-5-flash"
 NANO_MODEL = "mistral-5-nano"
 FAST_VISION_MODEL = "mistral-small-latest"
 TTS_MODEL = "voxtral-mini-tts"
 TTS_WS_URL = "wss://api.mistral.ai/v1/audio/speech/realtime?model=" + TTS_MODEL
 REASONING_TIERS: Tuple[str, ...] = ("none", "minimal", "low")
+_TRANSIENT_HTTP_STATUS = frozenset({429, 500, 502, 503, 504})
+
+
+def _parse_endpoint_url(base_url: Optional[str]) -> Tuple[str, Optional[int], str, bool]:
+    """Validate and parse optional external OpenAI-compatible base_url."""
+    raw = (base_url or "").strip()
+    if not raw:
+        return API_HOST, None, DEFAULT_CHAT_PATH, True
+    parts = urlsplit(raw)
+    scheme = (parts.scheme or "").lower()
+    host = (parts.hostname or "").strip()
+    if not host:
+        raise ValueError(f"Invalid MISTRAL_CUA_BASE_URL: {raw!r}")
+    is_local = host in ("127.0.0.1", "localhost", "::1")
+    if scheme not in ("https", "http") or (scheme == "http" and not is_local):
+        raise ValueError("MISTRAL_CUA_BASE_URL must use https:// (or http:// for localhost).")
+    path = (parts.path or "").rstrip("/")
+    if not path:
+        path = DEFAULT_CHAT_PATH
+    elif not path.endswith("/chat/completions"):
+        path = path + "/chat/completions"
+    return host, parts.port, path, (scheme == "https")
 
 
 def _extract_delta_text(delta: object) -> str:
@@ -50,6 +79,29 @@ def _extract_delta_text(delta: object) -> str:
     return ""
 
 
+def _count_thinking_chars(delta: object) -> int:
+    """Count hidden reasoning/thinking characters in an SSE delta for telemetry."""
+    if not isinstance(delta, dict):
+        return 0
+    total = 0
+    for key in ("reasoning_content", "thinking"):
+        val = delta.get(key)
+        if isinstance(val, str):
+            total += len(val)
+    content = delta.get("content")
+    if isinstance(content, list):
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "thinking":
+                text = item.get("thinking")
+                if isinstance(text, str):
+                    total += len(text)
+                elif isinstance(text, list):
+                    for chunk in text:
+                        if isinstance(chunk, dict) and isinstance(chunk.get("text"), str):
+                            total += len(chunk["text"])
+    return total
+
+
 class MistralRealtimePolicy:
     """Mistral 5 multimodal streaming RIL v1 PolicyBackend with keep-alive + prefix caching."""
 
@@ -58,8 +110,12 @@ class MistralRealtimePolicy:
         api_key: Optional[str] = None,
         *,
         model: Optional[str] = None,
+        fallback_model: Optional[str] = None,
+        base_url: Optional[str] = None,
+        early_stream: Optional[bool] = None,
+        adaptive_effort: bool = True,
         session_id: Optional[str] = None,
-        max_tokens: int = 256,
+        max_tokens: Optional[int] = None,
         timeout: float = 20.0,
         include_ui: bool = True,
         probe_reasoning: bool = True,
@@ -71,21 +127,44 @@ class MistralRealtimePolicy:
             api_key = configured_key()
         self.api_key = (api_key or "").strip()
         self.model = (model or os.getenv("MISTRAL_CUA_MODEL") or DEFAULT_MODEL).strip()
+        fb_raw = fallback_model if fallback_model is not None else os.getenv("MISTRAL_CUA_FALLBACK_MODEL", "")
+        self.fallback_model: Optional[str] = fb_raw.strip() or None
+        env_base = base_url if base_url is not None else os.getenv("MISTRAL_CUA_BASE_URL", "")
+        self.api_host, self.api_port, self.chat_path, self.use_tls = _parse_endpoint_url(env_base)
+        if early_stream is None:
+            self.early_stream = os.getenv("MISTRAL_CUA_EARLY_STREAM", "").strip().lower() in ("1", "true", "yes", "on")
+        else:
+            self.early_stream = bool(early_stream)
+        self.adaptive_effort = bool(adaptive_effort)
         self.session_id = session_id or ("skydive-cua-" + secrets.token_hex(8))
-        self.max_tokens = int(max_tokens)
+        if max_tokens is None:
+            self.max_tokens = 1536 if self._is_reasoning_model(self.model) else 256
+        else:
+            self.max_tokens = int(max_tokens)
         self.timeout = float(timeout)
         self.include_ui = bool(include_ui)
         self.probe_reasoning = bool(probe_reasoning)
         self.reasoning_effort: Optional[str] = reasoning_effort
         self._reasoning_probed = reasoning_effort is not None
-        self._connection_factory = connection_factory or (
-            lambda host, t: http.client.HTTPSConnection(host, timeout=t)
-        )
+        self._custom_factory = connection_factory is not None
+        if connection_factory is not None:
+            self._connection_factory = connection_factory
+        elif self.use_tls:
+            port = self.api_port
+            self._connection_factory = (
+                (lambda host, t: http.client.HTTPSConnection(host, port=port, timeout=t))
+                if port is not None
+                else (lambda host, t: http.client.HTTPSConnection(host, timeout=t))
+            )
+        else:
+            port = self.api_port or 80
+            self._connection_factory = lambda host, t: http.client.HTTPConnection(host, port=port, timeout=t)
         self._lock = threading.Lock()
         self._active_lock = threading.Lock()
         self._conn: Optional[http.client.HTTPSConnection] = None
         self._active_conn: Optional[http.client.HTTPSConnection] = None
         self._closed = threading.Event()
+        self._include_stream_options = True
         self.last_stats: Dict[str, object] = {}
 
     def _validate_key(self) -> None:
@@ -118,7 +197,7 @@ class MistralRealtimePolicy:
                 self._drop_conn()
                 conn = None
         if conn is None:
-            conn = self._connection_factory(API_HOST, self.timeout)
+            conn = self._connection_factory(self.api_host, self.timeout)
             self._conn = conn
         else:
             conn.timeout = self.timeout
@@ -138,15 +217,18 @@ class MistralRealtimePolicy:
             except Exception:
                 pass
 
-    def _build_messages(self, obs: AgentObservation) -> List[Dict[str, object]]:
+    def _build_messages(self, obs: AgentObservation, *, repair_note: str = "") -> List[Dict[str, object]]:
         # Keep the system prompt byte-identical across every turn so Mistral's
         # 64-token block prefix cache hits reliably via `prompt_cache_key`.
         text_block = format_observation_text(obs, include_ui=self.include_ui)
+        if repair_note:
+            text_block = text_block + "\n" + repair_note
         if obs.frame is not None and obs.frame.jpeg_b64:
+            mime = getattr(obs.frame, "mime_type", None) or "image/jpeg"
             user_content: object = [
                 {
                     "type": "image_url",
-                    "image_url": {"url": "data:image/jpeg;base64," + obs.frame.jpeg_b64},
+                    "image_url": {"url": f"data:{mime};base64,{obs.frame.jpeg_b64}"},
                 },
                 {"type": "text", "text": text_block},
             ]
@@ -157,18 +239,53 @@ class MistralRealtimePolicy:
             {"role": "user", "content": user_content},
         ]
 
-    def _build_body(self, obs: AgentObservation) -> Dict[str, object]:
+    @staticmethod
+    def _is_reasoning_model(model_name: str) -> bool:
+        return (model_name or "").startswith(("mistral-5", "mistral-small-4", "mistral-large-4", "magistral"))
+
+    def _effective_reasoning_effort(
+        self,
+        eff_model: str,
+        obs: AgentObservation,
+        *,
+        force_low: bool = False,
+    ) -> Optional[str]:
+        if not self._is_reasoning_model(eff_model):
+            return None
+        if force_low:
+            if eff_model.startswith("mistral-5"):
+                return "low"
+            if self.reasoning_effort in ("high", "max"):
+                return "low"
+            return self.reasoning_effort
+        if self.adaptive_effort and eff_model.startswith("mistral-5") and getattr(obs, "recovery_hint", ""):
+            return "high"
+        return self.reasoning_effort
+
+    def _build_body(
+        self,
+        obs: AgentObservation,
+        *,
+        model_override: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+        repair_note: str = "",
+        force_low_effort: bool = False,
+    ) -> Dict[str, object]:
+        eff_model = model_override or self.model
         body: Dict[str, object] = {
-            "model": self.model,
-            "messages": self._build_messages(obs),
+            "model": eff_model,
+            "messages": self._build_messages(obs, repair_note=repair_note),
             "stream": True,
-            "max_tokens": self.max_tokens,
+            "max_tokens": int(self.max_tokens if max_tokens is None else max_tokens),
             "stop": ["»"],
             "prompt_cache_key": self.session_id,
         }
-        if self.reasoning_effort is not None:
-            body["reasoning_effort"] = self.reasoning_effort
-        elif not self.model.startswith("mistral-5"):
+        if self._include_stream_options:
+            body["stream_options"] = {"include_usage": True}
+        eff_effort = self._effective_reasoning_effort(eff_model, obs, force_low=force_low_effort)
+        if eff_effort is not None:
+            body["reasoning_effort"] = eff_effort
+        elif not eff_model.startswith("mistral-5"):
             body["temperature"] = 0
         return body
 
@@ -202,10 +319,31 @@ class MistralRealtimePolicy:
                 with self._active_lock:
                     self._active_conn = conn
                 try:
-                    conn.request("POST", "/v1/chat/completions", json.dumps(probe_body).encode("utf-8"), headers)
+                    conn.request("POST", self.chat_path, json.dumps(probe_body).encode("utf-8"), headers)
                     resp = conn.getresponse()
-                    self._drain_response(resp)
+                    raw_probe = b""
+                    try:
+                        raw_probe = resp.read()
+                    except Exception:
+                        self._drop_conn()
+                    if hasattr(resp, "isclosed") and not resp.isclosed():
+                        self._drop_conn()
                     if resp.status == 200:
+                        probe_usage = None
+                        try:
+                            parsed_probe = json.loads(raw_probe.decode("utf-8", "replace"))
+                            if isinstance(parsed_probe, dict):
+                                probe_usage = parsed_probe.get("usage")
+                        except Exception:
+                            probe_usage = None
+                        fb_in, fb_out = estimate_chat_tokens(probe_body["messages"], output_chars=8)
+                        record_chat_usage(
+                            self.model,
+                            usage=probe_usage,
+                            fallback_prompt_tokens=fb_in,
+                            fallback_completion_tokens=fb_out,
+                            source="cua_probe",
+                        )
                         return tier
                     if resp.status in (400, 422):
                         # Tier unsupported (e.g. `none` rejected on reasoning build); try next tier.
@@ -225,6 +363,18 @@ class MistralRealtimePolicy:
                             self._active_conn = None
         return None
 
+    def prewarm_connection(self) -> None:
+        """Non-fatal TCP/TLS pre-connect so Turn 1 skips handshake latency (sends 0 HTTP bytes)."""
+        if self._custom_factory or self._closed.is_set():
+            return
+        try:
+            with self._lock:
+                conn = self._get_conn()
+                if getattr(conn, "sock", None) is None and isinstance(conn, (http.client.HTTPSConnection, http.client.HTTPConnection)):
+                    conn.connect()
+        except Exception:
+            self._drop_conn()
+
     def warm(self, stop: threading.Event) -> None:
         self._validate_key()
         if stop.is_set() or self._closed.is_set():
@@ -235,6 +385,18 @@ class MistralRealtimePolicy:
             elif self.model.startswith("mistral-5"):
                 self.reasoning_effort = "low"
             self._reasoning_probed = True
+        self.prewarm_connection()
+
+    @staticmethod
+    def _retry_after_s(resp, default_s: float) -> float:
+        try:
+            hdr = resp.getheader("Retry-After") if hasattr(resp, "getheader") else None
+            if hdr:
+                val = float(hdr.strip())
+                return max(0.2, min(3.0, val))
+        except Exception:
+            pass
+        return default_s
 
     def decide(
         self,
@@ -250,31 +412,97 @@ class MistralRealtimePolicy:
             if stop.is_set() or self._closed.is_set():
                 raise RuntimeError("Cancelled")
 
-        payload = json.dumps(self._build_body(obs)).encode("utf-8")
+        req_max_tokens = self.max_tokens
+        repair_note = ""
+        force_low_effort = False
         started = time.perf_counter()
         first_token_at: Optional[float] = None
         usage: Optional[dict] = None
         raw_parts: List[str] = []
+        total_thinking_chars = 0
+        total_cost_usd = 0.0
+        eff_model = self.model
+        fallback_used = False
+        transient_retries = 0
+        ril_retried = False
+        image_wh = (obs.frame.width, obs.frame.height) if obs.frame is not None else None
 
         with self._lock:
-            for attempt in range(2):
+            for _attempt in range(5):
                 if stop.is_set() or self._closed.is_set():
                     raise RuntimeError("Cancelled")
+                body = self._build_body(
+                    obs,
+                    model_override=eff_model,
+                    max_tokens=req_max_tokens,
+                    repair_note=repair_note,
+                    force_low_effort=force_low_effort,
+                )
+                payload = json.dumps(body).encode("utf-8")
                 parser = StreamingRilParser()
+                emitted_actions: List[AgentAction] = []
                 emitted_count = 0
                 raw_parts.clear()
                 finish_reason = None
+                attempt_usage: Optional[dict] = None
+                attempt_thinking_chars = 0
+                got_200 = False
+                cost_recorded = False
                 conn = self._get_conn()
                 with self._active_lock:
                     self._active_conn = conn
+
+                def _record_attempt_usage() -> None:
+                    nonlocal cost_recorded, total_cost_usd
+                    if cost_recorded or not got_200:
+                        return
+                    cost_recorded = True
+                    out_chars = sum(len(p) for p in raw_parts)
+                    fb_in, fb_out = estimate_chat_tokens(
+                        body.get("messages"),
+                        output_chars=out_chars,
+                        thinking_chars=attempt_thinking_chars,
+                        image_size=image_wh,
+                    )
+                    rec = record_chat_usage(
+                        eff_model,
+                        usage=attempt_usage,
+                        fallback_prompt_tokens=fb_in,
+                        fallback_completion_tokens=fb_out,
+                        source="cua",
+                    )
+                    total_cost_usd += rec.cost_usd
+
                 try:
-                    conn.request("POST", "/v1/chat/completions", payload, self._headers())
+                    conn.request("POST", self.chat_path, payload, self._headers())
                     resp = conn.getresponse()
                     if resp.status != 200:
                         err = resp.read(8192).decode("utf-8", "replace")
+                        retry_s = self._retry_after_s(resp, 0.25 if transient_retries == 0 else 0.75)
                         self._drop_conn()
+                        if (
+                            resp.status in (400, 422)
+                            and self._include_stream_options
+                            and "stream_options" in err.lower()
+                            and emitted_count == 0
+                        ):
+                            self._include_stream_options = False
+                            continue
+                        if resp.status in _TRANSIENT_HTTP_STATUS and emitted_count == 0:
+                            if transient_retries < 2:
+                                transient_retries += 1
+                                if stop.wait(retry_s):
+                                    raise RuntimeError("Cancelled")
+                                continue
+                            if self.fallback_model and eff_model != self.fallback_model:
+                                eff_model = self.fallback_model
+                                fallback_used = True
+                                transient_retries = 0
+                                continue
                         raise RuntimeError(f"Mistral CUA returned HTTP {resp.status}: {err[:240]}")
 
+                    got_200 = True
+                    use_early = self.early_stream and on_action is not None
                     while True:
                         if stop.is_set() or self._closed.is_set():
                             self._drop_conn()
@@ -293,20 +521,25 @@ class MistralRealtimePolicy:
                             break
                         event = json.loads(raw)
                         if event.get("usage"):
-                            usage = event["usage"]
+                            attempt_usage = event["usage"]
+                            usage = attempt_usage
                         choices = event.get("choices") or []
                         if not choices:
                             continue
                         choice = choices[0]
-                        delta = _extract_delta_text(choice.get("delta"))
+                        delta_obj = choice.get("delta")
+                        t_chars = _count_thinking_chars(delta_obj)
+                        attempt_thinking_chars += t_chars
+                        total_thinking_chars += t_chars
+                        delta = _extract_delta_text(delta_obj)
                         if delta:
                             if first_token_at is None:
                                 first_token_at = time.perf_counter()
                             raw_parts.append(delta)
-                            newly = parser.feed(delta)
-                            for act in newly:
-                                emitted_count += 1
-                                if on_action is not None and not stop.is_set():
+                            if use_early and not stop.is_set():
+                                for act in parser.feed(delta):
+                                    emitted_actions.append(act)
+                                    emitted_count += 1
                                     on_action(act)
                         if choice.get("finish_reason"):
                             finish_reason = choice["finish_reason"]
@@ -314,42 +547,80 @@ class MistralRealtimePolicy:
                     if hasattr(resp, "isclosed") and not resp.isclosed():
                         self._drain_response(resp)
 
-                    # Because we pass stop=["»"], Mistral trims the closing `»` from the
-                    # streamed delta. Feed the closing delimiter if body opened cleanly.
-                    if not parser.done and raw_parts and finish_reason in (None, "stop", "stop_sequence"):
-                        joined = "".join(raw_parts)
-                        if "«" in joined or "<<" in joined:
-                            closing = ">>" if ("<<" in joined and "«" not in joined) else "»"
-                            newly = parser.feed(closing)
-                            for act in newly:
-                                emitted_count += 1
-                                if on_action is not None and not stop.is_set():
-                                    on_action(act)
+                    _record_attempt_usage()
 
-                    actions = parser.finish()
+                    joined = "".join(raw_parts)
+                    try:
+                        if not use_early:
+                            parser.feed(joined)
+                        # Only a normal stop can strip the requested closing delimiter.
+                        if not parser.done and finish_reason in ("stop", "stop_sequence") and "«" in joined:
+                            tail_acts = parser.feed("»")
+                            if use_early:
+                                for act in tail_acts:
+                                    emitted_actions.append(act)
+                                    emitted_count += 1
+                                    if not stop.is_set():
+                                        on_action(act)
+                        finished_acts = parser.finish()
+                        actions = list(finished_acts)
+                    except ValueError as exc:
+                        if use_early and emitted_count > 0:
+                            # Never retry & duplicate actions that already executed!
+                            actions = emitted_actions
+                        elif not ril_retried:
+                            ril_retried = True
+                            usage = None
+                            if finish_reason == "length" or not joined.strip():
+                                req_max_tokens = max(2048, self.max_tokens)
+                                force_low_effort = True
+                                if not joined.strip():
+                                    repair_note = "Output ONLY one valid RIL command in «...» now; do not leave empty."
+                            continue
+                        else:
+                            reason = finish_reason if finish_reason in ("length", "stop", "stop_sequence") else "other"
+                            raise ValueError(
+                                f"Invalid RIL after retry (finish={reason}, chars={len(joined)}). No input this step."
+                            ) from exc
+
+                    if use_early:
+                        for act in actions[emitted_count:]:
+                            emitted_count += 1
+                            if not stop.is_set():
+                                on_action(act)
+                    else:
+                        for act in actions:
+                            emitted_count += 1
+                            if on_action is not None and not stop.is_set():
+                                on_action(act)
                     total_ms = round((time.perf_counter() - started) * 1000, 2)
                     ttft_ms = round((first_token_at - started) * 1000, 2) if first_token_at else total_ms
                     self.last_stats = {
                         "backend": "mistral_cua",
-                        "model": self.model,
-                        "reasoning_effort": self.reasoning_effort,
+                        "model": eff_model,
+                        "reasoning_effort": self._effective_reasoning_effort(eff_model, obs, force_low=force_low_effort),
                         "ttft_ms": ttft_ms,
                         "total_ms": total_ms,
-                        "raw_ril": "".join(raw_parts),
+                        "raw_ril": joined,
                         "action_count": len(actions),
                         "streamed_count": emitted_count,
+                        "thinking_chars": total_thinking_chars,
                         "usage": usage,
+                        "cost_usd": total_cost_usd,
                         "prompt_cache_key": self.session_id,
+                        "fallback_used": fallback_used,
                     }
                     return actions
                 except (http.client.HTTPException, BrokenPipeError, ConnectionResetError):
                     self._drop_conn()
-                    if attempt == 1 or emitted_count > 0:
+                    if emitted_count > 0 or transient_retries >= 1:
                         raise
+                    transient_retries += 1
                 except Exception:
                     self._drop_conn()
                     raise
                 finally:
+                    _record_attempt_usage()
                     with self._active_lock:
                         if self._active_conn is conn:
                             self._active_conn = None
@@ -468,9 +739,11 @@ class MistralRealtimeTTS:
                     break
                 elif etype == "error":
                     return False
-            if buf and not self._stop_event.is_set():
-                self._play_pcm(bytes(buf))
-                return True
+            if buf:
+                record_tts_usage(self.model, characters=len(text), source="tts_ws")
+                if not self._stop_event.is_set():
+                    self._play_pcm(bytes(buf))
+                    return True
             return False
 
     def _speak_rest(self, text: str) -> bool:
@@ -490,9 +763,11 @@ class MistralRealtimeTTS:
             if resp.status != 200:
                 return False
             data = resp.read(4_000_000)
-            if data and not self._stop_event.is_set():
-                self._play_pcm(data)
-                return True
+            if data:
+                record_tts_usage(self.model, characters=len(text), source="tts_rest")
+                if not self._stop_event.is_set():
+                    self._play_pcm(data)
+                    return True
             return False
         except Exception:
             return False

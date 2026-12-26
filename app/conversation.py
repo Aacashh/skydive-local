@@ -54,10 +54,20 @@ class Collection:
 
 
 @dataclass(frozen=True)
+class Correction:
+    old: str
+    new: str
+    label: str = ""
+    raw: str = ""
+    source: str = "correction"
+
+
+@dataclass(frozen=True)
 class Decision:
     command: str = ""
     edit: Edit | None = None
     message: str = ""
+    correction: Correction | None = None
 
 
 class Utterances:
@@ -153,6 +163,7 @@ class Session:
         self.source = None
         self.inflight = None
         self.message_draft = ""
+        self.last_correction = None
 
     def received(self, end, speech, arrival, clip_id=None):
         # The decoder consumes one FIFO. Clip end is unique even without tracing.
@@ -212,12 +223,15 @@ class Session:
             raise RuntimeError("Wait for the current edit to settle.")
         self.source = end
         self.operation += 1
+        self.last_correction = None
         self.mark("resolving")
         clean = text.strip().rstrip(".!").strip()
         key = clean.casefold()
         task = self.active
-        if key in ("never mind", "nevermind"):
+        if key in ("never mind", "nevermind", "discard draft", "clear draft", "cancel draft"):
             self.message_draft = ""
+            if key in ("discard draft", "clear draft", "cancel draft"):
+                return Decision(message="Draft discarded.")
             if task:
                 # Never reissue a withdrawn change on resume. A late commit
                 # will fail the old-content check and require human review.
@@ -304,7 +318,7 @@ class Session:
             return Decision(message="Draft only · "+self.message_draft[:160]+" · Verify the recipient before dictating.")
         if not task and re.fullmatch(r"(?:where|how) (?:can|do) i .+",lead,re.I):
             return Decision(command=lead)
-        if key in ("show draft","show my draft","read my draft"):
+        if key in ("show draft", "show the draft", "show my draft", "read draft", "read the draft", "read my draft", "read it back"):
             return Decision(message=self.message_draft or "No pending message.")
         if re.match(r"(?:in (?:another|a new) tab|all chats|my profile|slow down on charts|show |find |select |take me to |[\w ]+, (?:start|open) (?:a )?(?:new )?chat)",lead,re.I):
             self.suspend()
@@ -315,7 +329,12 @@ class Session:
             return Decision(message="Resume the list before adding items.")
         if (parsed and not (task and explicit)) or SWITCH.match(strip_lead(clean)):
             self.suspend()
-            return Decision(command=parsed.removeprefix("replace: "), message="No supported command.")
+            corr = None
+            if parsed and parsed.startswith("replace: "):
+                corr = Correction(old="", new=parsed.removeprefix("replace: "), label="", raw=clean)
+                self.last_correction = corr
+            return Decision(command=parsed.removeprefix("replace: "), message="No supported command.",
+                            correction=corr)
         if not task:
             if re.fullmatch(r"[\w.-]+\.[a-z]{2,}[.]?", clean, re.I):
                 return Decision(message="No site opened. Say Go to followed by the exact website.")
@@ -337,9 +356,12 @@ class Session:
         task.last_end = end
         task.question = ""
         task.duplicate = ""
+        corr = None
         if correction:
             if len(values) != 1 or not task.items or task.pending:
                 return Decision(message="Check the last item before correcting it.")
+            corr = Correction(old=task.items[-1], new=values[0], label=task.label, raw=clean)
+            self.last_correction = corr
             items = task.items[:-1] + values
         elif (not confirmed and not re.match(r"(?:add )?another ", clean, re.I)
               and any(v.casefold() in {item.casefold() for item in task.items} for v in values)):
@@ -351,7 +373,8 @@ class Session:
         if len(task.render(items)) > 8000:
             return Decision(message="List too long to verify.")
         task.items = items
-        return self.propose(task, speech)
+        decision = self.propose(task, speech)
+        return replace(decision, correction=corr) if corr else decision
 
     def dispatched(self):
         self.mark("acting")

@@ -1,0 +1,310 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 880" width="1440" height="880" role="img" aria-labelledby="title desc">
+  <title id="title">Operating Modes, Zero-VRAM Escalation and Composition Continuity</title>
+  <desc id="desc">Comparison of AakashDive's four operating modes, proactive and reactive cloud escalation without VRAM reload, and the multi-turn composition continuity and single-request API drafting pipeline.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090f1d"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#162238"/>
+      <stop offset="100%" stop-color="#10192b"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#131e33"/>
+      <stop offset="100%" stop-color="#0d1526"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#1e293b" opacity="0.5"/>
+    </pattern>
+    <filter id="sh" x="-5%" y="-5%" width="110%" height="112%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#020617" flood-opacity="0.45"/>
+    </filter>
+
+    <marker id="m-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="m-mint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2dd4bf"/>
+    </marker>
+    <marker id="m-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="m-coral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#fb7185"/>
+    </marker>
+    <marker id="m-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#a78bfa"/>
+    </marker>
+
+    <!-- Icons -->
+    <g id="i-cloud">
+      <path d="M6.5 19h11.2a4.3 4.3 0 0 0 .8-8.5A5.8 5.8 0 0 0 7.2 8.7 4.4 4.4 0 0 0 6.5 19z" fill="#38bdf8" fill-opacity="0.18" stroke="#38bdf8" stroke-width="1.8"/>
+    </g>
+    <g id="i-chip">
+      <rect x="6" y="6" width="12" height="12" rx="2" fill="#a78bfa" fill-opacity="0.2" stroke="#a78bfa" stroke-width="1.8"/>
+      <rect x="9.5" y="9.5" width="5" height="5" fill="#a78bfa"/>
+      <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+    <g id="i-target">
+      <circle cx="12" cy="12" r="8.5" fill="#c084fc" fill-opacity="0.14" stroke="#c084fc" stroke-width="1.8"/>
+      <circle cx="12" cy="12" r="4.2" fill="none" stroke="#c084fc" stroke-width="1.6"/>
+      <circle cx="12" cy="12" r="1.4" fill="#c084fc"/>
+    </g>
+    <g id="i-bolt">
+      <polygon points="13,2 4.5,13 11.5,13 10.5,22 19.5,10.5 12.5,10.5" fill="#94a3b8" fill-opacity="0.2" stroke="#94a3b8" stroke-width="1.7" stroke-linejoin="round"/>
+    </g>
+    <g id="i-paint">
+      <path d="M18.5 3.5a2.4 2.4 0 0 1 2 4l-7.2 7.2-3.8-3.8L16.7 3.7a2.4 2.4 0 0 1 1.8-.2z" fill="#f472b6" fill-opacity="0.2" stroke="#f472b6" stroke-width="1.7"/>
+      <path d="M9.5 10.9c-2.5.4-4 2.2-4.2 4.6-.1 1.4-1.2 2.4-2.3 2.7 1.6 1.6 4.7 2.1 7.1.7 1.8-1 2.7-2.6 3.2-4.2z" fill="#f472b6" fill-opacity="0.35" stroke="#f472b6" stroke-width="1.7"/>
+    </g>
+    <g id="i-pen">
+      <path d="M4 20l3.6-.9L19 7.7a2 2 0 0 0-2.8-2.8L4.9 16.3z" fill="#fbbf24" fill-opacity="0.2" stroke="#fbbf24" stroke-width="1.7" stroke-linejoin="round"/>
+      <line x1="13.8" y1="7.2" x2="16.8" y2="10.2" stroke="#fbbf24" stroke-width="1.7"/>
+    </g>
+    <g id="i-lock">
+      <rect x="5" y="10.5" width="14" height="10" rx="2" fill="#fb7185" fill-opacity="0.2" stroke="#fb7185" stroke-width="1.7"/>
+      <path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="#fb7185" stroke-width="1.7"/>
+    </g>
+  </defs>
+
+  <style>
+    .t-h1 { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 23px; font-weight: 700; fill: #f8fafc; }
+    .t-sub { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13px; fill: #94a3b8; }
+    .t-sec { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 11.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; fill: #94a3b8; }
+    .t-card { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 14.5px; font-weight: 700; fill: #f1f5f9; }
+    .t-b { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 11.5px; fill: #cbd5e1; }
+    .t-sm { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 10.8px; fill: #94a3b8; }
+    .m-sky { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.6px; fill: #7dd3fc; }
+    .m-vio { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.6px; fill: #c4b5fd; }
+    .m-amb { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.6px; fill: #fcd34d; }
+    .m-mnt { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.6px; fill: #5eead4; }
+    .m-cor { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10.6px; fill: #fda4af; }
+    .badge { font-family: 'Cascadia Code', Consolas, monospace; font-size: 10px; font-weight: 600; fill: #f1f5f9; }
+  </style>
+
+  <rect width="1440" height="880" fill="url(#bg)"/>
+  <rect width="1440" height="880" fill="url(#dots)"/>
+
+  <!-- Header -->
+  <text x="36" y="40" class="t-h1">Operating Modes, Zero-VRAM Escalation &amp; Composition Continuity</text>
+  <text x="36" y="62" class="t-sub">Four runtime modes unified under PolicyBackend + proactive/reactive cloud handoff + stateful multi-turn drafting</text>
+
+  <!-- ==================== TOP SECTION: 4 OPERATING MODES ==================== -->
+  <text x="36" y="92" class="t-sec">A · Four Operating Modes &amp; Step-by-Step Execution Loops</text>
+
+  <!-- Mode 1: Mistral Realtime CUA -->
+  <g filter="url(#sh)">
+    <rect x="36" y="104" width="326" height="248" rx="12" fill="url(#card)" stroke="#38bdf8" stroke-width="1.4"/>
+    <use href="#i-cloud" x="50" y="116"/>
+    <text x="82" y="133" class="t-card">1. Mistral Realtime CUA</text>
+    <rect x="252" y="117" width="96" height="20" rx="10" fill="#0c2438" stroke="#38bdf8" stroke-width="0.9"/>
+    <text x="263" y="131" class="badge">0 MiB VRAM</text>
+
+    <text x="50" y="156" class="t-b"><tspan font-weight="700" fill="#7dd3fc">Model:</tspan> <tspan class="m-sky">mistral-5-flash</tspan> (+ fallback)</text>
+    <text x="50" y="174" class="t-b"><tspan font-weight="700" fill="#7dd3fc">Vision:</tspan> 1288×728 · factor 28 · Q76/Q88</text>
+    <text x="50" y="192" class="t-b"><tspan font-weight="700" fill="#7dd3fc">UIA / Mem:</tspan> ≤48 nodes · public mem only</text>
+    <text x="50" y="210" class="t-b"><tspan font-weight="700" fill="#7dd3fc">Wire:</tspan> Persistent HTTPS/SSE · RIL v1 chain</text>
+
+    <rect x="50" y="222" width="298" height="116" rx="8" fill="#0b1324" stroke="#1e3a5f" stroke-width="1"/>
+    <text x="60" y="239" class="m-sky">Step Loop (max_steps=15, DoneGate ON):</text>
+    <text x="60" y="256" class="t-b">1. Capture + parallel UIA scan (or prewarm)</text>
+    <text x="60" y="273" class="t-b">2. Stream SSE (<tspan class="m-sky">prompt_cache_key</tspan>, 1536 tok)</text>
+    <text x="60" y="290" class="t-b">3. Speculative dispatch on <tspan class="m-sky">&gt;</tspan>/<tspan class="m-sky">»</tspan> + risk gate</text>
+    <text x="60" y="307" class="t-b">4. Settle delta + DoneGate + <tspan class="m-sky">Voxtral TTS</tspan></text>
+    <text x="60" y="326" class="t-sm">Flag: <tspan class="m-sky">--mistral-realtime</tspan> · Default STT: Voxtral</text>
+  </g>
+
+  <!-- Mode 2: Local 9B CUA -->
+  <g filter="url(#sh)">
+    <rect x="382" y="104" width="326" height="248" rx="12" fill="url(#card)" stroke="#a78bfa" stroke-width="1.4"/>
+    <use href="#i-chip" x="396" y="116"/>
+    <text x="428" y="133" class="t-card">2. Local 9B CUA</text>
+    <rect x="588" y="117" width="106" height="20" rx="10" fill="#1f1738" stroke="#a78bfa" stroke-width="0.9"/>
+    <text x="598" y="131" class="badge">~5300 MiB</text>
+
+    <text x="396" y="156" class="t-b"><tspan font-weight="700" fill="#c4b5fd">Model:</tspan> <tspan class="m-vio">Qwen3.5-9B</tspan> IQ3_XXS + LoRA</text>
+    <text x="396" y="174" class="t-b"><tspan font-weight="700" fill="#c4b5fd">Vision:</tspan> 1024×576 · factor 32 · 576 tok</text>
+    <text x="396" y="192" class="t-b"><tspan font-weight="700" fill="#c4b5fd">UIA / Mem:</tspan> ≤24 nodes · personal mem ON</text>
+    <text x="396" y="210" class="t-b"><tspan font-weight="700" fill="#c4b5fd">Wire:</tspan> Loopback <tspan class="m-vio">llama-server</tspan> + GBNF</text>
+
+    <rect x="396" y="222" width="298" height="116" rx="8" fill="#0b1324" stroke="#312457" stroke-width="1"/>
+    <text x="406" y="239" class="m-vio">Step Loop (0% syntax error via RIL_GBNF):</text>
+    <text x="406" y="256" class="t-b">1. Capture + UIA → <tspan class="m-vio">build_ril_gbnf(ids)</tspan></text>
+    <text x="406" y="273" class="t-b">2. Local SSE (<tspan class="m-vio">cache_prompt=True</tspan>, 48 tok)</text>
+    <text x="406" y="290" class="t-b">3. Anchor check + risk gate + Win32 act</text>
+    <text x="406" y="307" class="t-b">4. Settle + LoopDetector (or cloud fallback)</text>
+    <text x="406" y="326" class="t-sm">Flag: <tspan class="m-vio">--local-cua</tspan> · STT auto → CPU (0 VRAM)</text>
+  </g>
+
+  <!-- Mode 3: DeskForge 4B Grounder -->
+  <g filter="url(#sh)">
+    <rect x="728" y="104" width="326" height="248" rx="12" fill="url(#card)" stroke="#c084fc" stroke-width="1.4"/>
+    <use href="#i-target" x="742" y="116"/>
+    <text x="774" y="133" class="t-card">3. DeskForge 4B Grounder</text>
+    <rect x="934" y="117" width="106" height="20" rx="10" fill="#25163a" stroke="#c084fc" stroke-width="0.9"/>
+    <text x="944" y="131" class="badge">~4200 MiB</text>
+
+    <text x="742" y="156" class="t-b"><tspan font-weight="700" fill="#d8b4fe">Model:</tspan> <tspan class="m-vio">DeskForge-Qwen3.5-4B</tspan> Q4_K_M</text>
+    <text x="742" y="174" class="t-b"><tspan font-weight="700" fill="#d8b4fe">Vision:</tspan> 1536×864 GPU / 1024×576 CPU-ViT</text>
+    <text x="742" y="192" class="t-b"><tspan font-weight="700" fill="#d8b4fe">UIA / Mem:</tspan> <tspan class="m-vio">include_ui=False</tspan> (0 ms scan)</text>
+    <text x="742" y="210" class="t-b"><tspan font-weight="700" fill="#d8b4fe">Wire:</tspan> AST-parsed <tspan class="m-vio">pyautogui.*</tspan> (no eval)</text>
+
+    <rect x="742" y="222" width="298" height="116" rx="8" fill="#0b1324" stroke="#3b205c" stroke-width="1"/>
+    <text x="752" y="239" class="m-vio">Step Loop (DoneGate + Dual-Frame Verifier):</text>
+    <text x="752" y="256" class="t-b">1. Screenshot only (skip UIA) + receipt hist</text>
+    <text x="752" y="273" class="t-b">2. Local 4B (<tspan class="m-vio">max_tokens=512</tspan> → 1024 retry)</text>
+    <text x="752" y="290" class="t-b">3. <tspan class="m-vio">decode()</tspan> → AgentAction → Win32 act</text>
+    <text x="752" y="307" class="t-b">4. Dual-frame <tspan class="m-vio">verify_done()</tspan> (YES/NO GBNF)</text>
+    <text x="752" y="326" class="t-sm">Flag: <tspan class="m-vio">--deskforge</tspan> · Default STT: Whisper</text>
+  </g>
+
+  <!-- Mode 4: Rules Legacy -->
+  <g filter="url(#sh)">
+    <rect x="1074" y="104" width="330" height="248" rx="12" fill="url(#card)" stroke="#64748b" stroke-width="1.4"/>
+    <use href="#i-bolt" x="1088" y="116"/>
+    <text x="1120" y="133" class="t-card">4. Rules Legacy Mode</text>
+    <rect x="1282" y="117" width="108" height="20" rx="10" fill="#1e293b" stroke="#64748b" stroke-width="0.9"/>
+    <text x="1290" y="131" class="badge">0–4400 MiB</text>
+
+    <text x="1088" y="156" class="t-b"><tspan font-weight="700" fill="#cbd5e1">Engine:</tspan> Deterministic <tspan class="m-sky">native_plan.py</tspan></text>
+    <text x="1088" y="174" class="t-b"><tspan font-weight="700" fill="#cbd5e1">Optional:</tspan> 4B/9B/Trained suggestions</text>
+    <text x="1088" y="192" class="t-b"><tspan font-weight="700" fill="#cbd5e1">Verifier:</tspan> Optional <tspan class="m-sky">GUI-Owl v3</tspan> veto</text>
+    <text x="1088" y="210" class="t-b"><tspan font-weight="700" fill="#cbd5e1">Safety:</tspan> Preview-before-run + <tspan class="m-sky">Session</tspan></text>
+
+    <rect x="1088" y="222" width="302" height="116" rx="8" fill="#0b1324" stroke="#334155" stroke-width="1"/>
+    <text x="1098" y="239" class="m-sky">Workflow Loop (Structured Desktop Tasks):</text>
+    <text x="1098" y="256" class="t-b">1. Parse goals (Calc, Notepad, Paint, Forms)</text>
+    <text x="1098" y="273" class="t-b">2. Render step sheet &amp; vector Paint preview</text>
+    <text x="1098" y="290" class="t-b">3. Approve (auto in voice / click in typed)</text>
+    <text x="1098" y="307" class="t-b">4. Execute via <tspan class="m-sky">windows_apps</tspan> / <tspan class="m-sky">windows_direct</tspan></text>
+    <text x="1098" y="326" class="t-sm">Default mode when no CUA flag is passed</text>
+  </g>
+
+  <!-- ==================== BOTTOM LEFT: CLOUD ESCALATION ==================== -->
+  <rect x="36" y="382" width="676" height="466" rx="14" fill="url(#panel)" stroke="#38bdf8" stroke-width="1.3"/>
+  <text x="54" y="406" class="t-sec" fill="#7dd3fc">B · Cloud Re-Routing Toggle &amp; Zero-VRAM-Reload Escalation</text>
+
+  <!-- Gate box -->
+  <rect x="54" y="422" width="640" height="44" rx="9" fill="#0c2438" stroke="#38bdf8" stroke-width="1.1"/>
+  <use href="#i-cloud" x="66" y="432"/>
+  <text x="98" y="442" class="t-b" font-weight="700" fill="#e0f2fe">Strict Gate: <tspan class="m-sky">self._cloud_active() AND bool(configured_key())</tspan></text>
+  <text x="98" y="458" class="t-sm">UI checkbox (<tspan class="m-sky">self.cloud</tspan>) or CLI <tspan class="m-sky">--cloud-escalate</tspan> / <tspan class="m-sky">--no-cloud-escalate</tspan>. If OFF/no key → 100% local.</text>
+
+  <!-- Proactive column -->
+  <rect x="54" y="486" width="310" height="218" rx="10" fill="url(#card)" stroke="#2dd4bf" stroke-width="1.2"/>
+  <text x="68" y="508" class="t-card" fill="#5eead4">Proactive Escalation</text>
+  <text x="68" y="524" class="m-mnt">classify_escalation() before local run</text>
+
+  <rect x="68" y="536" width="282" height="46" rx="7" fill="#0b1526" stroke="#1e3a5f" stroke-width="1"/>
+  <text x="78" y="553" class="t-b" font-weight="700" fill="#f1f5f9">1. self_intro</text>
+  <text x="78" y="570" class="t-sm">Identity prompt + Notepad + TTS (<tspan class="m-mnt">15 steps, low</tspan>)</text>
+
+  <rect x="68" y="590" width="282" height="50" rx="7" fill="#0b1526" stroke="#5b2149" stroke-width="1"/>
+  <use href="#i-paint" x="316" y="601"/>
+  <text x="78" y="607" class="t-b" font-weight="700" fill="#f9a8d4">2. paint_art</text>
+  <text x="78" y="623" class="t-sm">Canvas strokes (<tspan class="m-mnt">20 steps, high</tspan>); excludes</text>
+  <text x="78" y="636" class="t-sm">"Open Paint" / app management via <tspan class="m-sky">_is_paint_art</tspan></text>
+
+  <rect x="68" y="648" width="282" height="44" rx="7" fill="#0b1526" stroke="#1e3a5f" stroke-width="1"/>
+  <text x="78" y="665" class="t-b" font-weight="700" fill="#f1f5f9">3. complex_cua</text>
+  <text x="78" y="681" class="t-sm">Multi-clause / open-ended (<tspan class="m-mnt">20 steps, low</tspan>)</text>
+
+  <!-- Reactive column -->
+  <rect x="384" y="486" width="310" height="218" rx="10" fill="url(#card)" stroke="#fbbf24" stroke-width="1.2"/>
+  <text x="398" y="508" class="t-card" fill="#fcd34d">Reactive Stuck Fallback</text>
+  <text x="398" y="524" class="m-amb">build_stuck_fallback_decision()</text>
+
+  <text x="398" y="548" class="t-b">• Applies to <tspan class="m-vio">DeskForge 4B</tspan> &amp; <tspan class="m-vio">Local 9B</tspan></text>
+  <text x="398" y="568" class="t-b">• Fires once if local <tspan class="m-amb">CuaRunner.run()</tspan></text>
+  <text x="408" y="584" class="t-b">ends with <tspan class="m-amb">status ∈ ("stuck", "error")</tspan></text>
+  <text x="398" y="604" class="t-b">• <tspan font-weight="700" fill="#fda4af">NEVER</tspan> triggers on user cancel</text>
+  <text x="408" y="620" class="t-b">(<tspan class="m-cor">status == "stopped"</tspan>) or preemption</text>
+  <text x="398" y="640" class="t-b">• Injects last 3 local step summaries</text>
+  <text x="398" y="660" class="t-b">• Runs with <tspan class="m-amb">reasoning_effort="high"</tspan></text>
+  <text x="398" y="680" class="t-b">  and <tspan class="m-amb">max_steps=15</tspan> to try new strategy</text>
+
+  <!-- Zero-VRAM Handoff Box -->
+  <rect x="54" y="726" width="640" height="106" rx="10" fill="#0b1a2d" stroke="#38bdf8" stroke-width="1.4"/>
+  <text x="70" y="748" class="t-card" fill="#7dd3fc">Zero-VRAM-Reload Execution · _ensure_escalated_runner()</text>
+  <text x="70" y="769" class="t-b">• Keeps local <tspan class="m-vio">llama-server.exe</tspan> hot in GPU VRAM — zero teardown or reload penalty on next local turn.</text>
+  <text x="70" y="788" class="t-b">• Lazily builds <tspan class="m-sky">_escalated_backend</tspan> (<tspan class="m-sky">MistralRealtimePolicy</tspan>, 0 MiB VRAM) + <tspan class="m-sky">MISTRAL_VISION_PROFILE</tspan>.</text>
+  <text x="70" y="807" class="t-b">• Forces <tspan class="m-mnt">include_ui=True</tspan>, <tspan class="m-mnt">enable_done_gate=True</tspan>, <tspan class="m-mnt">adaptive_quality=True</tspan>, <tspan class="m-cor">allow_personal=False</tspan>.</text>
+  <text x="70" y="824" class="t-sm">Model resolution: <tspan class="m-sky">MISTRAL_ESCALATE_MODEL</tspan> → <tspan class="m-sky">MISTRAL_CUA_MODEL</tspan> → <tspan class="m-sky">mistral-5-flash</tspan></text>
+
+  <!-- Arrows inside Panel B -->
+  <line x1="209" y1="466" x2="209" y2="484" stroke="#2dd4bf" stroke-width="2" marker-end="url(#m-mint)"/>
+  <line x1="539" y1="466" x2="539" y2="484" stroke="#fbbf24" stroke-width="2" marker-end="url(#m-amber)"/>
+  <line x1="209" y1="704" x2="209" y2="724" stroke="#38bdf8" stroke-width="2" marker-end="url(#m-sky)"/>
+  <line x1="539" y1="704" x2="539" y2="724" stroke="#38bdf8" stroke-width="2" marker-end="url(#m-sky)"/>
+
+  <!-- ==================== BOTTOM RIGHT: COMPOSITION CONTINUITY ==================== -->
+  <rect x="734" y="382" width="670" height="466" rx="14" fill="url(#panel)" stroke="#fbbf24" stroke-width="1.3"/>
+  <text x="752" y="406" class="t-sec" fill="#fcd34d">C · Composition Continuity &amp; Single-Request High-Intelligence Drafting</text>
+
+  <!-- Start Detection -->
+  <rect x="752" y="422" width="634" height="62" rx="9" fill="url(#card)" stroke="#fbbf24" stroke-width="1.2"/>
+  <use href="#i-pen" x="764" y="439"/>
+  <text x="796" y="443" class="t-card">1. Start Detection · <tspan class="m-amb">detect_composition_start()</tspan></text>
+  <text x="796" y="461" class="t-b">Triggers on email/message/reply/note/doc drafts, "start dictating", or long typing (≥8 words).</text>
+  <text x="796" y="476" class="t-sm">Starts <tspan class="m-amb">CompositionSession</tspan> (180s TTL, undo ≤20, <tspan class="m-amb">is_chat_app</tspan>) + voice dictation (48 fr / 60s).</text>
+
+  <!-- Two branches: Verbatim vs High-Intel API -->
+  <rect x="752" y="502" width="290" height="104" rx="9" fill="url(#card)" stroke="#2dd4bf" stroke-width="1.2"/>
+  <text x="766" y="523" class="t-card" fill="#5eead4">Verbatim / Dictation Path</text>
+  <text x="766" y="541" class="m-mnt">needs_high_intelligence = False</text>
+  <text x="766" y="560" class="t-b">• "dictate ...", "type ...", "add ..."</text>
+  <text x="766" y="577" class="t-b">• "new paragraph" / "new line"</text>
+  <text x="766" y="594" class="t-b">• Zero cloud tokens; appends directly</text>
+
+  <rect x="1062" y="502" width="324" height="104" rx="9" fill="url(#card)" stroke="#38bdf8" stroke-width="1.2"/>
+  <use href="#i-cloud" x="1352" y="510"/>
+  <text x="1076" y="523" class="t-card" fill="#7dd3fc">Single-Request API Drafting</text>
+  <text x="1076" y="541" class="m-sky">generate_composed_text() — 1 HTTPS POST</text>
+  <text x="1076" y="560" class="t-b">• <tspan class="m-sky">mistral-large-latest</tspan> → <tspan class="m-sky">mistral-5-flash</tspan></text>
+  <text x="1076" y="577" class="t-b">• Abortable via <tspan class="m-cor">CancellationToken</tspan></text>
+  <text x="1076" y="594" class="t-b">• Strips markdown fences &amp; preambles</text>
+
+  <!-- Follow-up Classifier Matrix -->
+  <rect x="752" y="624" width="634" height="114" rx="9" fill="#0b1324" stroke="#334155" stroke-width="1.2"/>
+  <text x="766" y="644" class="t-card">2. Multi-Turn Follow-Up Router · <tspan class="m-amb">classify_followup()</tspan></text>
+
+  <!-- 8 action chips in 2 rows of 4 -->
+  <rect x="766" y="655" width="144" height="32" rx="6" fill="#13253b" stroke="#38bdf8" stroke-width="0.9"/>
+  <text x="774" y="670" class="m-sky">rewrite_or_edit</text>
+  <text x="774" y="682" class="t-sm">polish / tone / shorter</text>
+
+  <rect x="920" y="655" width="144" height="32" rx="6" fill="#0f2928" stroke="#2dd4bf" stroke-width="0.9"/>
+  <text x="928" y="670" class="m-mnt">append_verbatim</text>
+  <text x="928" y="682" class="t-sm">add / continuation</text>
+
+  <rect x="1074" y="655" width="144" height="32" rx="6" fill="#2c200e" stroke="#fbbf24" stroke-width="0.9"/>
+  <text x="1082" y="670" class="m-amb">undo_edit / read_back</text>
+  <text x="1082" y="682" class="t-sm">history pop / preview</text>
+
+  <rect x="1228" y="655" width="144" height="32" rx="6" fill="#2e111b" stroke="#fb7185" stroke-width="1.1"/>
+  <g transform="translate(1346, 661) scale(0.82)"><use href="#i-lock"/></g>
+  <text x="1236" y="670" class="m-cor">send (GATED!)</text>
+  <text x="1236" y="682" class="t-sm">confirm_send_draft</text>
+
+  <rect x="766" y="695" width="194" height="32" rx="6" fill="#182234" stroke="#64748b" stroke-width="0.9"/>
+  <text x="774" y="710" class="t-b" font-weight="600">finish / cancel</text>
+  <text x="774" y="722" class="t-sm">"done" (keeps) / "discard"</text>
+
+  <rect x="970" y="695" width="402" height="32" rx="6" fill="#182234" stroke="#a78bfa" stroke-width="0.9"/>
+  <text x="980" y="710" class="m-vio">escape (Never Traps User!)</text>
+  <text x="980" y="722" class="t-sm">Desktop command (open/click/draw…) or app switch → exits cleanly</text>
+
+  <!-- Delivery Box -->
+  <rect x="752" y="756" width="634" height="76" rx="9" fill="#0d2621" stroke="#34d399" stroke-width="1.3"/>
+  <text x="766" y="777" class="t-card" fill="#6ee7b7">3. Safe Text Delivery · Direct Fast-Path or CUA Fallback</text>
+  <text x="766" y="796" class="t-b">• <tspan font-weight="700" fill="#ecfdf5">Focused:</tspan> Direct <tspan class="m-mnt">Win32InputDriver</tspan> (<tspan class="m-mnt">Ctrl+A</tspan> on rewrite/undo, <tspan class="m-mnt">Shift+Enter</tspan> in WhatsApp/Slack/Discord/Teams).</text>
+  <text x="766" y="815" class="t-b">• <tspan font-weight="700" fill="#ecfdf5">Unfocused:</tspan> Hands exact text to CUA loop to focus box &amp; type — explicitly instructed <tspan font-weight="700" fill="#fda4af">never to send</tspan>.</text>
+
+  <!-- Arrows inside Panel C -->
+  <line x1="897" y1="484" x2="897" y2="500" stroke="#2dd4bf" stroke-width="2" marker-end="url(#m-mint)"/>
+  <line x1="1224" y1="484" x2="1224" y2="500" stroke="#38bdf8" stroke-width="2" marker-end="url(#m-sky)"/>
+  <line x1="897" y1="606" x2="897" y2="622" stroke="#fbbf24" stroke-width="2" marker-end="url(#m-amber)"/>
+  <line x1="1224" y1="606" x2="1224" y2="622" stroke="#fbbf24" stroke-width="2" marker-end="url(#m-amber)"/>
+  <line x1="1069" y1="738" x2="1069" y2="754" stroke="#2dd4bf" stroke-width="2" marker-end="url(#m-mint)"/>
+</svg>

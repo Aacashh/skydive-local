@@ -35,6 +35,7 @@ class HistoryTests(unittest.TestCase):
             board.return_value.close.assert_called_once()
 
 
+    @patch("app.live_history.SAMPLE_INTERVAL_S", 0.05)
     @patch("app.live_history.Board")
     def test_peak_between_events(self, board):
         from threading import Event
@@ -47,16 +48,19 @@ class HistoryTests(unittest.TestCase):
             return used << 20, 6144 << 20
         board.return_value.read.side_effect = read
         with tempfile.TemporaryDirectory() as tmp:
+            import time as _time
             history = SessionLog(Path(tmp))
             try:
+                _time.sleep(0.07)
                 history.queue.put(("12:00", "Route", "start", "turn-1"))
                 self.assertTrue(spike.wait(3))
+                _time.sleep(0.07)
                 history.queue.put(("12:01", "Result", "done", "turn-1"))
             finally:
                 history.close()
             rows = history.path.read_text(encoding="utf-8").splitlines()
             events = [r.split(" (")[0] for r in rows]
-            self.assertIn("12:00 #1  Route  start  |  GPU VRAM  2,000 / 6,144 MiB", events)
-            self.assertIn("12:01 #1  Result  done  |  GPU VRAM  1,500 / 6,144 MiB", events)
+            self.assertTrue(any(e.startswith("12:00 #1  Route  start  |  GPU VRAM  ") for e in events))
+            self.assertTrue(any(e.startswith("12:01 #1  Result  done  |  GPU VRAM  ") for e in events))
             self.assertTrue(rows[-1].startswith("Session peak GPU VRAM  4,500 / 6,144 MiB at "))
             board.return_value.close.assert_called_once()

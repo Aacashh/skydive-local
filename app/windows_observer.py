@@ -14,6 +14,7 @@ import psutil
 import uiautomation as u
 
 from app.decision_router import opaque_tag
+from app.windows_focus import WindowSummary, is_shell_window, list_top_windows, safe_identity
 from app.windows_mouse import foreground, identity, user, api, w
 
 next_window = api(user,"GetWindow",w.HWND,w.HWND,w.UINT)
@@ -30,16 +31,31 @@ def capture_target():
     while hwnd and hwnd not in seen and len(seen)<100:
         seen.add(hwnd)
         if is_visible(hwnd) and not is_minimized(hwnd):
+            if is_shell_window(hwnd):
+                if len(seen)==1:
+                    return None
+                hwnd = next_window(hwnd,2)
+                continue
             try:
                 bound = identity(hwnd)[:2]
             except RuntimeError:
-                if len(seen)==1:
-                    return None
-            else:
-                if bound[0]!=os.getpid():
-                    if bound[1]=="Program Manager":
+                try:
+                    pid, title, _, cls = safe_identity(hwnd)
+                    if is_shell_window(hwnd, cls):
+                        if len(seen)==1:
+                            return None
+                        hwnd = next_window(hwnd,2)
+                        continue
+                    bound = (pid, title)
+                except RuntimeError:
+                    if len(seen)==1:
                         return None
-                    return hwnd,bound
+                    hwnd = next_window(hwnd,2)
+                    continue
+            if bound[0]!=os.getpid():
+                if bound[1]=="Program Manager":
+                    return None
+                return hwnd,bound
         hwnd = next_window(hwnd,2)
     return None
 
@@ -136,7 +152,11 @@ class WindowObserver:
             fpid = identity(fore)[0]
             foreground_tag = opaque_tag("foreground",fore,fpid,process_instance(fpid))
         except RuntimeError:
-            foreground_tag = opaque_tag("foreground",fore)
+            try:
+                fpid = safe_identity(fore)[0]
+                foreground_tag = opaque_tag("foreground",fore,fpid,process_instance(fpid))
+            except RuntimeError:
+                foreground_tag = opaque_tag("foreground",fore)
         # The window title carries the document identity (Notepad renames the
         # title to the first line while typing); the handle and process instance
         # keep identical names and reused processes distinct.

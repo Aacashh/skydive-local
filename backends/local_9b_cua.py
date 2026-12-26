@@ -8,6 +8,7 @@ when VRAM headroom is tight on 6 GB RTX 2060 laptops.
 """
 from __future__ import annotations
 
+import http.client
 import os
 from pathlib import Path
 import subprocess
@@ -21,6 +22,7 @@ from cua_protocol import (
     RIL_GBNF,
     RIL_SYSTEM_PROMPT,
     StreamingRilParser,
+    build_ril_gbnf,
     format_observation_text,
 )
 from app import local_llama
@@ -35,6 +37,32 @@ DEFAULT_MMPROJS = (
     ROOT / "assets/Qwen3.5-9B-mmproj-f16.gguf",
 )
 MIN_VRAM_FOR_GPU_MMPROJ_MIB = 5100
+
+
+def required_vram_for_gpu_mmproj_mib(
+    model_path: Optional[Path],
+    mmproj_path: Optional[Path],
+    *,
+    overhead_mib: int = 900,
+) -> int:
+    """Estimate free VRAM (MiB) needed to keep `mmproj_path` on GPU with `model_path`."""
+    try:
+        model_mib = model_path.stat().st_size / (1024 * 1024) if model_path and model_path.is_file() else 0.0
+        mmproj_mib = mmproj_path.stat().st_size / (1024 * 1024) if mmproj_path and mmproj_path.is_file() else 0.0
+    except OSError:
+        return MIN_VRAM_FOR_GPU_MMPROJ_MIB
+    # Stub/tiny test files fall back to the conservative 9B threshold.
+    if model_mib < 500 or mmproj_mib < 50:
+        return MIN_VRAM_FOR_GPU_MMPROJ_MIB
+    return max(3600, int(round(model_mib + mmproj_mib + overhead_mib)))
+
+
+def estimate_visual_tokens(frame, *, factor: int = 32) -> int:
+    """Estimate patch-merged ViT token count for a ScreenFrame."""
+    if frame is None:
+        return 0
+    f = max(1, int(factor))
+    return max(0, (int(frame.width) // f) * (int(frame.height) // f))
 
 
 def free_vram_mib() -> Optional[int]:
@@ -96,9 +124,16 @@ class Local9BPolicy:
         mmproj_path: Optional[str | Path] = None,
         lora_path: Optional[str | Path] = None,
         no_mmproj_offload: Optional[bool] = None,
-        context: int = 2048,
+        context: int = 4096,
         kv_cache: str = "q8_0",
-        cache_ram: int = 0,
+        cache_ram: int = 256,
+        batch_size: int = 1024,
+        ubatch_size: int = 512,
+        image_min_tokens: Optional[int] = 256,
+        image_max_tokens: Optional[int] = 640,
+        mtmd_batch_max_tokens: Optional[int] = 640,
+        jinja: bool = True,
+        min_vram_mib: Optional[int] = None,
         max_tokens: int = 48,
         timeout: float = 20.0,
         include_ui: bool = True,
@@ -113,6 +148,13 @@ class Local9BPolicy:
         self.context = int(context)
         self.kv_cache = kv_cache
         self.cache_ram = int(cache_ram)
+        self.batch_size = int(batch_size)
+        self.ubatch_size = int(ubatch_size)
+        self.image_min_tokens = image_min_tokens
+        self.image_max_tokens = image_max_tokens
+        self.mtmd_batch_max_tokens = mtmd_batch_max_tokens
+        self.jinja = bool(jinja)
+        self.min_vram_mib = int(min_vram_mib) if min_vram_mib is not None else None
         self.max_tokens = int(max_tokens)
         self.timeout = float(timeout)
         self.include_ui = bool(include_ui)
@@ -129,14 +171,37 @@ class Local9BPolicy:
     def multimodal(self) -> bool:
         return self.mmproj_path is not None
 
+    def _required_vram_mib(self) -> int:
+        if self.min_vram_mib is not None:
+            return self.min_vram_mib
+        return required_vram_for_gpu_mmproj_mib(self.model_path, self.mmproj_path)
+
     def _decide_mmproj_offload(self) -> bool:
         if self._explicit_no_mmproj_offload is not None:
             return bool(self._explicit_no_mmproj_offload)
         if self.mmproj_path is None:
             return False
         free = self._vram_probe()
-        # On 6 GB RTX 2060 laptops, keep ViT on CPU if free VRAM is below 5.1 GiB.
-        return free is not None and free < MIN_VRAM_FOR_GPU_MMPROJ_MIB
+        # Model-size-aware check: keep 4B ViT on GPU (~4.1 GiB), offload 9B ViT on tight 6 GB GPUs (~5.6 GiB).
+        return free is not None and free < self._required_vram_mib()
+
+    def _worker_kwargs(self) -> Dict[str, object]:
+        return {
+            "context": self.context,
+            "cache": self.kv_cache,
+            "shutdown": self._shutdown,
+            "mmproj": self.mmproj_path,
+            "lora": self.lora_path,
+            "no_mmproj_offload": self.no_mmproj_offload,
+            "cache_ram": self.cache_ram,
+            "reasoning": "off",
+            "batch_size": self.batch_size,
+            "ubatch_size": self.ubatch_size,
+            "image_min_tokens": self.image_min_tokens,
+            "image_max_tokens": self.image_max_tokens,
+            "mtmd_batch_max_tokens": self.mtmd_batch_max_tokens,
+            "jinja": self.jinja,
+        }
 
     def warm(self, stop: threading.Event) -> None:
         with self._lock:
@@ -149,32 +214,14 @@ class Local9BPolicy:
             self.no_mmproj_offload = self._decide_mmproj_offload()
             ctx = self._worker_factory(
                 self.model_path,
-                context=self.context,
-                cache=self.kv_cache,
-                shutdown=self._shutdown,
-                mmproj=self.mmproj_path,
-                lora=self.lora_path,
-                no_mmproj_offload=self.no_mmproj_offload,
-                cache_ram=self.cache_ram,
-                reasoning="off",
+                **self._worker_kwargs(),
             )
             client = ctx.__enter__()
             self._ctx = ctx
             self._client = client
             # Warm system prompt prefix & GBNF grammar compiler once so turn 1 is fast.
             try:
-                warm_req = {
-                    "messages": [
-                        {"role": "system", "content": RIL_SYSTEM_PROMPT},
-                        {"role": "user", "content": "Goal: ready check\nApp: desktop | Ready | Cursor: 0,0 | Delta: 0% | Step: 1/1"},
-                    ],
-                    "max_tokens": 6,
-                    "temperature": 0,
-                }
-                if hasattr(client, "stream"):
-                    client.stream(warm_req, stop=stop, timeout=15, grammar=RIL_GBNF, cache_prompt=True)
-                else:
-                    client({**warm_req, "grammar": RIL_GBNF, "cache_prompt": True}, timeout=15)
+                self._warm_client(client, stop)
             except Exception:
                 self._ctx = None
                 self._client = None
@@ -184,13 +231,28 @@ class Local9BPolicy:
                     pass
                 raise
 
+    def _warm_client(self, client, stop):
+        warm_req = {
+            "messages": [
+                {"role": "system", "content": RIL_SYSTEM_PROMPT},
+                {"role": "user", "content": "Goal: ready check\nApp: desktop | Ready | Cursor: 0,0 | Delta: 0% | Step: 1/1"},
+            ],
+            "max_tokens": 6,
+            "temperature": 0,
+        }
+        if hasattr(client, "stream"):
+            client.stream(warm_req, stop=stop, timeout=15, grammar=RIL_GBNF, cache_prompt=True)
+        else:
+            client({**warm_req, "grammar": RIL_GBNF, "cache_prompt": True}, timeout=15)
+
     def _build_messages(self, obs: AgentObservation) -> List[Dict[str, object]]:
         text_block = format_observation_text(obs, include_ui=self.include_ui)
         if self.multimodal and obs.frame is not None and obs.frame.jpeg_b64:
+            mime = getattr(obs.frame, "mime_type", None) or "image/jpeg"
             user_content: object = [
                 {
                     "type": "image_url",
-                    "image_url": {"url": "data:image/jpeg;base64," + obs.frame.jpeg_b64},
+                    "image_url": {"url": f"data:{mime};base64,{obs.frame.jpeg_b64}"},
                 },
                 {"type": "text", "text": text_block},
             ]
@@ -222,38 +284,62 @@ class Local9BPolicy:
             "seed": 42,
         }
         started = time.perf_counter()
-        parser = StreamingRilParser()
+        grammar = build_ril_gbnf([node.id for node in obs.nodes])
         emitted_count = 0
+        raw_text = ""
+        ttft_ms = None
+        usage = None
+        parser = StreamingRilParser()
 
         def handle_delta(chunk: str) -> None:
-            nonlocal emitted_count
-            newly = parser.feed(chunk)
-            for act in newly:
-                emitted_count += 1
-                if on_action is not None and not stop.is_set():
-                    on_action(act)
+            parser.feed(chunk)
 
-        if hasattr(client, "stream"):
-            meta = client.stream(
-                req,
-                on_delta=handle_delta,
-                stop=stop,
-                timeout=self.timeout,
-                grammar=RIL_GBNF,
-                cache_prompt=True,
-            )
-            raw_text = meta["content"]
-            ttft_ms = meta.get("ttft_ms")
-            usage = meta.get("usage")
-        else:
-            resp = client({**req, "grammar": RIL_GBNF, "cache_prompt": True}, timeout=self.timeout)
-            raw_text = resp["choices"][0]["message"]["content"]
-            handle_delta(raw_text)
-            ttft_ms = None
-            usage = resp.get("usage")
+        for attempt in range(2):
+            if stop.is_set() or self._shutdown.is_set():
+                raise RuntimeError("Cancelled")
+            parser = StreamingRilParser()
+            try:
+                if hasattr(client, "stream"):
+                    meta = client.stream(
+                        req,
+                        on_delta=handle_delta,
+                        stop=stop,
+                        timeout=self.timeout,
+                        grammar=grammar,
+                        cache_prompt=True,
+                    )
+                    raw_text = meta["content"]
+                    ttft_ms = meta.get("ttft_ms")
+                    usage = meta.get("usage")
+                else:
+                    resp = client({**req, "grammar": grammar, "cache_prompt": True}, timeout=self.timeout)
+                    raw_text = resp["choices"][0]["message"]["content"]
+                    handle_delta(raw_text)
+                    ttft_ms = None
+                    usage = resp.get("usage")
+                break
+            except Exception as exc:
+                is_conn = local_llama._is_transient_conn_error(exc)
+                if not is_conn or attempt == 1 or stop.is_set() or self._shutdown.is_set() or emitted_count > 0:
+                    raise
+                if hasattr(client, "_drop_conn"):
+                    client._drop_conn()
+                elif hasattr(client, "abort"):
+                    client.abort()
 
+        # A valid grammar cannot guarantee that an anchor exists on this frame.
         actions = parser.finish()
+        anchors = {node.id for node in obs.nodes}
+        for act in actions:
+            if act.target_id is not None and act.target_id not in anchors:
+                raise ValueError(f"Unknown UI anchor @{act.target_id}. No input this step.")
+        for act in actions:
+            if on_action is not None and not stop.is_set():
+                on_action(act)
+                emitted_count += 1
         total_ms = round((time.perf_counter() - started) * 1000, 2)
+        image_size = (obs.frame.width, obs.frame.height) if obs.frame is not None else None
+        visual_tokens = estimate_visual_tokens(obs.frame, factor=32) if (self.multimodal and obs.frame is not None) else 0
         self.last_stats = {
             "backend": "local_9b_cua",
             "model": self.model_path.name,
@@ -266,6 +352,8 @@ class Local9BPolicy:
             "action_count": len(actions),
             "streamed_count": emitted_count,
             "usage": usage,
+            "image_size": image_size,
+            "visual_tokens": visual_tokens,
         }
         return actions
 

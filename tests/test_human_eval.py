@@ -10,6 +10,7 @@ import json
 import numpy as np
 
 from app.conversation import Session, Speech, Utterances
+from tools import human_eval
 from tools.human_score import distance, words
 from app.local_voice import LocalVoice
 from tools.navigation_eval import predict
@@ -65,3 +66,37 @@ class HumanReplay(TestCase):
         self.assertEqual(distance(words("open Brave browser"),words("Open browser")),1)
         self.assertEqual(distance(words("open chat"),words("open chart now")),2)
         self.assertEqual(distance(words("go to Twitter"),[]),3)
+
+    def test_human_eval_models_and_dynamic_context(self):
+        self.assertIn("desktop_cpu", human_eval.MODELS)
+        self.assertIn("parakeet", human_eval.MODELS)
+        # App-less clip controls do NOT leak into the next clip.
+        terms, app = human_eval.context_terms_for_clip(
+            {"controls": [["tab", "Explore"], ["link", "Explore"]]},
+            [],
+            None,
+        )
+        self.assertEqual((terms, app), (["Explore"], None))
+        terms, app = human_eval.context_terms_for_clip({}, terms, app)
+        self.assertEqual((terms, app), ([], None))
+        # App-scoped context persists across same-app / omitted-app clips and resets on app change.
+        terms, app = human_eval.context_terms_for_clip(
+            {"app": "WhatsApp", "controls": [["button", "All chats"], ["item", "Ria"]]},
+            [],
+            None,
+        )
+        self.assertEqual((terms, app), (["WhatsApp", "All chats", "Ria"], "WhatsApp"))
+        terms, app = human_eval.context_terms_for_clip(
+            {"app": "WhatsApp", "controls": [["item", "ria"], ["item", "Arjun"]]},
+            terms,
+            app,
+        )
+        self.assertEqual((terms, app), (["WhatsApp", "All chats", "Ria", "Arjun"], "WhatsApp"))
+        terms, app = human_eval.context_terms_for_clip({}, terms, app)
+        self.assertEqual((terms, app), (["WhatsApp", "All chats", "Ria", "Arjun"], "WhatsApp"))
+        terms, app = human_eval.context_terms_for_clip(
+            {"app": "Notepad", "controls": [["edit", "Editor"]]},
+            terms,
+            app,
+        )
+        self.assertEqual((terms, app), (["Notepad", "Editor"], "Notepad"))

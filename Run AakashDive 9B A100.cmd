@@ -18,7 +18,7 @@ echo [2/3] Running offline preflight (0 GPU credits)...
 if errorlevel 1 goto failed
 echo.
 echo Preflight passed. Launching will:
-echo   1. Poll Google Colab for A100 GPUs every 120 seconds (A100-only, unlimited rounds)
+echo   1. Poll Google Colab for A100 GPUs every 60 seconds (A100-only, unlimited rounds)
 echo   2. Train Qwen/Qwen3.5-9B (ALL 32 layers incl. linear_attn + visual.merger)
 echo   3. Run Stage 1 SFT Warmup ^> Held-out stopping gate ^> Stage 2 DAPO-GRPO (G=8, KL=0.03) ^> Stage 3 GGUF+mmproj
 echo   4. Stream verified resumable checkpoints locally to training\output\cua9b-*\checkpoints\

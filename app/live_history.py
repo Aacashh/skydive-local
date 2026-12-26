@@ -5,9 +5,11 @@ from datetime import datetime
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Thread
+import time
 
 
 LOGS = Path(__file__).resolve().parent.parent / "runs" / "live-logs"
+SAMPLE_INTERVAL_S = 2.0
 
 
 def line(stamp, kind, message, turn_id):
@@ -86,7 +88,7 @@ class SessionLog:
                 try:
                     mem = virtual_memory()
                     used = mem.total - mem.available
-                    ram = (used,mem.total)
+                    ram = (used, mem.total)
                     self.ram = (f"RAM  {used >> 20:,} / {mem.total >> 20:,} MiB"
                                 f" ({used/mem.total:.1%}, {mem.available >> 20:,} MiB available)")
                     if used > ram_peak:
@@ -96,17 +98,17 @@ class SessionLog:
                 except OSError:
                     self.ram = "RAM unavailable"
                 if board is None:
-                    self.bars = (ram,None)
+                    self.bars = (ram, None)
                     return
                 try:
                     used, total = board.read()
                 except (AttributeError, OSError):
                     self.vram = "GPU VRAM unavailable"
-                    self.bars = (ram,None)
+                    self.bars = (ram, None)
                     return
                 self.vram = (f"GPU VRAM  {used >> 20:,} / {total >> 20:,} MiB"
                              f" ({used/total:.1%}, {(total-used) >> 20:,} MiB unused incl. reserved)")
-                self.bars = (ram,(used,total))
+                self.bars = (ram, (used, total))
                 if used > peak:
                     peak = used
                     when = datetime.now().isoformat(timespec="milliseconds")
@@ -115,17 +117,23 @@ class SessionLog:
                     write(f"New GPU VRAM peak  {summary}\n")
 
             sample()
+            last_sample = time.monotonic()
             while True:
                 try:
-                    entry = self.queue.get(timeout=0.25)
+                    entry = self.queue.get(timeout=SAMPLE_INTERVAL_S)
                 except Empty:
                     sample()
+                    last_sample = time.monotonic()
                     continue
-                sample()
                 if entry is None:
+                    sample()
                     write(f"Session peak RAM  {ram_summary}\n")
                     write(f"Session peak GPU VRAM  {summary}\n")
                     break
+                now = time.monotonic()
+                if now - last_sample >= SAMPLE_INTERVAL_S:
+                    sample()
+                    last_sample = now
                 write(line(*entry).rstrip("\n") + f"  |  {self.vram}  |  {self.ram}\n")
         finally:
             if board:

@@ -26,9 +26,12 @@ ALLOWED_OPS: Tuple[str, ...] = (
     "click",
     "double",
     "right",
+    "middle",
+    "triple",
     "move",
     "drag",
     "scroll",
+    "hscroll",
     "type",
     "key",
     "open",
@@ -38,7 +41,7 @@ ALLOWED_OPS: Tuple[str, ...] = (
     "done",
 )
 
-_POINTER_TARGET_OPS = frozenset({"click", "double", "right"})
+_POINTER_TARGET_OPS = frozenset({"click", "double", "right", "middle", "triple"})
 
 RISKY_KEYWORDS = re.compile(
     r"\b(?:"
@@ -79,9 +82,12 @@ Grammar (chain up to 3 sub-actions with >):
   «click!x,y» or «click!@id»
   «double!x,y» or «double!@id»
   «right!x,y» or «right!@id»
+  «middle!x,y» or «middle!@id»
+  «triple!x,y» or «triple!@id»
   «move!x,y»
   «drag!x1,y1,x2,y2»
   «scroll!x,y,dy»   (dy negative scrolls down, positive scrolls up, e.g. -3 or 3)
+  «hscroll!x,y,dx»  (dx negative scrolls left, positive scrolls right)
   «type!"text"»     (escape quotes as \\" and backslash as \\\\)
   «key!combo»       (e.g. return, tab, escape, backspace, ctrl+l, ctrl+a, ctrl+c, ctrl+v)
   «open!"App Name"» (launch or focus a desktop app fast)
@@ -92,16 +98,18 @@ Grammar (chain up to 3 sub-actions with >):
 
 Rules:
 - Coordinates x,y are integers in 0..1000 relative to the screenshot (0,0 top-left; 1000,1000 bottom-right).
+- Check App, Title, State, Focused, Windows, and node states like (selected)/(checked) before acting.
 - Prefer @id when an exact unambiguous UI anchor matches; use x,y for icons, canvas, or unlabeled controls.
 - Chain short deterministic sequences (e.g. «click!@2>type!"hello">key!return»), max 3 sub-actions.
-- If the goal is satisfied, emit «done» immediately. A changed screen alone does not justify another action.
+- If the current screen already satisfies the goal, emit «done» immediately. A changed screen alone does not justify another action.
+- If Hist shows UNCHANGED or Recovery warns, NEVER repeat the same click/action — switch strategy (shortcut, scroll, open, done) or emit «ask!"..."».
 - A recent input may still be pending. Use «wait!500» before retrying a dropped click. Never replay refresh, minimize or typing to test success. Ask if uncertain.
 - Never click send/submit/pay/delete/sign-out or enter passwords without explicit confirmation — emit «ask!"..."» instead."""
 
 # Standard llama.cpp GBNF grammar enforcing exact RIL v1 syntax (0% syntax errors).
 RIL_GBNF = r'''root ::= "«" action (">" action)? (">" action)? "»"
-action ::= ptr-op "!" target | "move!" coord | "drag!" coord "," coord | "scroll!" coord "," signed-int | "type!" qstr | "key!" key-combo | "open!" qstr | "url!" url-str | "wait!" wait-ms | "ask!" qstr | "done"
-ptr-op ::= "click" | "double" | "right"
+action ::= ptr-op "!" target | "move!" coord | "drag!" coord "," coord | "scroll!" coord "," signed-int | "hscroll!" coord "," signed-int | "type!" qstr | "key!" key-combo | "open!" qstr | "url!" url-str | "wait!" wait-ms | "ask!" qstr | "done"
+ptr-op ::= "click" | "double" | "right" | "middle" | "triple"
 target ::= "@" pos-int | coord
 coord ::= norm-int "," norm-int
 norm-int ::= "1000" | [1-9] [0-9] [0-9] | [1-9] [0-9] | [0-9]
@@ -117,6 +125,31 @@ url-char ::= [A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%-]
 '''
 
 
+def build_ril_gbnf(node_ids: Sequence[int]) -> str:
+    """Build a dynamic RIL v1 GBNF grammar allowing ONLY existing `@id`s in `node_ids`.
+
+    When `node_ids` is empty, `@id` references are disallowed entirely so the sampler
+    can only emit normalized coordinates `x,y`.
+    """
+    valid = sorted({int(n) for n in node_ids if 1 <= int(n) <= 999}, key=lambda v: (-len(str(v)), v))
+    if valid:
+        id_alts = " | ".join(f'"@{n}"' for n in valid)
+        target_rule = f"target ::= node-id | coord\nnode-id ::= {id_alts}"
+    else:
+        target_rule = "target ::= coord"
+    lines: List[str] = []
+    for line in RIL_GBNF.splitlines():
+        if line.startswith("target ::="):
+            lines.append(target_rule)
+        elif line.startswith("pos-int ::=") and not valid:
+            continue
+        elif line.startswith("pos-int ::=") and valid:
+            continue
+        else:
+            lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
 @dataclass(frozen=True)
 class ScreenFrame:
     """One captured frame and its physical screen mapping."""
@@ -129,6 +162,8 @@ class ScreenFrame:
     ts: float = 0.0
     phash: str = ""
     delta_pct: float = 100.0
+    mime_type: str = "image/jpeg"
+    src_size: Optional[Tuple[int, int]] = None
 
 
 @dataclass(frozen=True)
@@ -161,6 +196,8 @@ class StepSummary:
     ril: str
     status: str
     detail: str = ""
+    target_label: str = ""
+    delta_note: str = ""
 
 
 @dataclass(frozen=True)
@@ -178,6 +215,10 @@ class AgentAction:
     keys: str = ""
     ms: Optional[int] = None
     raw: str = ""
+    fx: Optional[float] = None
+    fy: Optional[float] = None
+    fx2: Optional[float] = None
+    fy2: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -211,6 +252,12 @@ class AgentObservation:
     hwnd: int = 0
     target_tag: str = ""
     since_input_ms: Optional[int] = None
+    window_state: str = ""
+    open_windows: Tuple[str, ...] = ()
+    focused_control: str = ""
+    last_delta: str = ""
+    recovery_hint: str = ""
+    memory_hints: Tuple[str, ...] = ()
 
 
 @runtime_checkable
@@ -257,6 +304,18 @@ def norm_to_screen(x: int, y: int, frame: ScreenFrame) -> Tuple[int, int]:
     ny = max(0, min(COORD_MAX, int(y)))
     px = left + round(nx * (w - 1) / COORD_MAX)
     py = top + round(ny * (h - 1) / COORD_MAX)
+    return int(px), int(py)
+
+
+def norm_float_to_screen(fx: float, fy: float, frame: ScreenFrame) -> Tuple[int, int]:
+    """Map high-precision normalized [0.0..1.0] coordinates into physical screen pixels."""
+    left, top, right, bottom = frame.monitor_rect
+    w = max(1, right - left)
+    h = max(1, bottom - top)
+    cx = max(0.0, min(1.0, float(fx)))
+    cy = max(0.0, min(1.0, float(fy)))
+    px = left + round(cx * (w - 1))
+    py = top + round(cy * (h - 1))
     return int(px), int(py)
 
 
@@ -389,6 +448,17 @@ def parse_ril_subaction(segment: str) -> AgentAction:
             raise ValueError("scroll dy must be non-zero")
         return AgentAction(op="scroll", x=x, y=y, dy=dy, raw=seg)
 
+    if op == "hscroll":
+        parts = arg.split(",")
+        if len(parts) != 3:
+            raise ValueError(f"hscroll expects x,y,dx, got {arg!r}")
+        x = _parse_int(parts[0], 0, COORD_MAX, "x")
+        y = _parse_int(parts[1], 0, COORD_MAX, "y")
+        dx = _parse_int(parts[2], -1000, 1000, "dx")
+        if dx == 0:
+            raise ValueError("hscroll dx must be non-zero")
+        return AgentAction(op="hscroll", x=x, y=y, dy=dx, raw=seg)
+
     if op == "type":
         text = _parse_quoted(arg)
         if not text:
@@ -457,6 +527,10 @@ def format_ril_subaction(action: AgentAction) -> str:
         if None in (action.x, action.y, action.dy):
             raise ValueError("scroll requires x, y, dy")
         return f"scroll!{int(action.x)},{int(action.y)},{int(action.dy)}"
+    if op == "hscroll":
+        if None in (action.x, action.y, action.dy):
+            raise ValueError("hscroll requires x, y, dx")
+        return f"hscroll!{int(action.x)},{int(action.y)},{int(action.dy)}"
     if op == "type":
         return f'type!"{_escape_ril_str(action.text)}"'
     if op == "key":
@@ -592,13 +666,121 @@ class StreamingRilParser:
         return list(self.actions)
 
 
+def _unescape_tolerant(raw_text: str) -> str:
+    """Decode standard RIL escapes while tolerating unescaped quotes and raw newlines."""
+    normalized = raw_text.replace("\r\n", "\n").replace("\r", "\n")
+    out: List[str] = []
+    i = 0
+    n = len(normalized)
+    while i < n:
+        ch = normalized[i]
+        if ch == "\\" and i + 1 < n:
+            nxt = normalized[i + 1]
+            if nxt == '"':
+                out.append('"')
+                i += 2
+                continue
+            if nxt == "\\":
+                out.append("\\")
+                i += 2
+                continue
+            if nxt == "n":
+                out.append("\n")
+                i += 2
+                continue
+            if nxt == "t":
+                out.append("\t")
+                i += 2
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _recover_type_ril(text: str) -> Optional[List[AgentAction]]:
+    """Tolerantly recover `type!"..."` RIL blocks with inner quotes, newlines, or truncated `»`.
+
+    Never weakens parsing for non-`type` operations or empty `type!""` commands.
+    """
+    m_type = re.search(r'(?:«|<<)\s*(?:(?P<prefix>[^«»">]+?)>\s*)?type!\s*"', text, re.IGNORECASE)
+    if m_type is None:
+        return None
+    is_ascii = text[m_type.start():m_type.start() + 2] == "<<"
+    prefix_actions: List[AgentAction] = []
+    prefix_raw = (m_type.group("prefix") or "").strip()
+    if prefix_raw:
+        parts = [p.strip() for p in prefix_raw.split(">") if p.strip()]
+        try:
+            prefix_actions = [parse_ril_subaction(p) for p in parts]
+        except ValueError:
+            return None
+        if len(prefix_actions) >= MAX_CHAIN_ACTIONS:
+            return None
+
+    rest = text[m_type.end():]
+    if not rest:
+        return None
+
+    # Locate closing delimiter (» or >>) if present; otherwise treat as truncated output.
+    close_idx = rest.find(">>") if is_ascii else rest.find("»")
+    body = rest[:close_idx] if close_idx != -1 else rest
+    body_stripped = body.rstrip()
+
+    # Check whether a valid trailing chain (e.g. `>key!return`) follows a `"` delimiter.
+    trailing_actions: List[AgentAction] = []
+    type_raw = body_stripped
+    if close_idx != -1:
+        tail_match = re.search(r'">\s*([a-z]+![^«»]*|done)\s*$', body_stripped, re.IGNORECASE)
+        if tail_match is not None:
+            candidate_tail = tail_match.group(1).strip()
+            parts = [p.strip() for p in candidate_tail.split(">") if p.strip()]
+            budget_left = MAX_CHAIN_ACTIONS - len(prefix_actions) - 1
+            if 1 <= len(parts) <= budget_left:
+                try:
+                    parsed_tail = [parse_ril_subaction(p) for p in parts]
+                except ValueError:
+                    parsed_tail = []
+                if parsed_tail:
+                    trailing_actions = parsed_tail
+                    type_raw = body_stripped[:tail_match.start()]
+        if not trailing_actions:
+            if type_raw.endswith('"'):
+                # Avoid recovering explicitly empty `type!""`.
+                if type_raw == '"':
+                    return None
+                type_raw = type_raw[:-1]
+            elif not type_raw:
+                return None
+    else:
+        # Truncated block missing closing `»` / `>>`.
+        if type_raw.endswith('"'):
+            if type_raw == '"':
+                return None
+            type_raw = type_raw[:-1]
+
+    recovered_text = _unescape_tolerant(type_raw)
+    if not recovered_text or not recovered_text.strip():
+        return None
+    type_action = AgentAction(op="type", text=recovered_text, raw=f'type!"{type_raw}"')
+    actions = [*prefix_actions, type_action, *trailing_actions]
+    if len(actions) > MAX_CHAIN_ACTIONS:
+        return None
+    return actions
+
+
 def parse_ril(text: str) -> List[AgentAction]:
     """Parse one complete RIL v1 block («...» or <<...>>) from model output."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Empty model output")
     parser = StreamingRilParser()
-    parser.feed(text)
-    return parser.finish()
+    try:
+        parser.feed(text)
+        return parser.finish()
+    except ValueError:
+        recovered = _recover_type_ril(text)
+        if recovered is not None:
+            return recovered
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -610,6 +792,17 @@ def _clean_one_line(text: str, limit: int) -> str:
     if len(cleaned) > limit:
         return cleaned[: limit - 1] + "…"
     return cleaned
+
+
+_DISPLAY_NODE_STATES = frozenset({
+    "focused",
+    "selected",
+    "checked",
+    "unchecked",
+    "expanded",
+    "collapsed",
+    "password",
+})
 
 
 def format_observation_text(obs: AgentObservation, include_ui: bool = True) -> str:
@@ -625,19 +818,45 @@ def format_observation_text(obs: AgentObservation, include_ui: bool = True) -> s
             f"Step: {int(obs.step)}/{int(obs.max_steps)}"
         ),
     ]
+    if obs.window_state:
+        lines.append(f"State: {_clean_one_line(obs.window_state, 32)}")
+    if obs.focused_control:
+        lines.append(f"Focused: {_clean_one_line(obs.focused_control, 96)}")
+    if obs.open_windows:
+        wins = ", ".join(_clean_one_line(w, 48) for w in obs.open_windows[:6] if w)
+        if wins:
+            lines.append(f"Windows: {wins}")
     if obs.since_input_ms is not None:
         lines.append(f"Since last input: {obs.since_input_ms} ms")
+    if obs.memory_hints:
+        hints = [_clean_one_line(h, 120) for h in obs.memory_hints if h]
+        if hints:
+            lines.append("Mem:")
+            for h in hints:
+                lines.append(f"- {h}")
+    if obs.last_delta:
+        lines.append(f"Last: {_clean_one_line(obs.last_delta, 140)}")
+    if obs.recovery_hint:
+        lines.append(f"Recovery: {_clean_one_line(obs.recovery_hint, 180)}")
     if include_ui and obs.nodes:
         lines.append("UI:")
         for node in obs.nodes:
             nx, ny = node.center
             name = _clean_one_line(node.name, 64)
             role = _clean_one_line(node.role, 20)
-            lines.append(f'@{node.id} {role} "{name}" [{nx},{ny}]')
+            tags = [s for s in node.states if s in _DISPLAY_NODE_STATES]
+            if node.value and "password" not in node.states:
+                val = _clean_one_line(node.value, 32)
+                if val:
+                    tags.append(f'val="{val}"')
+            suffix = f" ({', '.join(tags)})" if tags else ""
+            lines.append(f'@{node.id} {role} "{name}" [{nx},{ny}]{suffix}')
     if obs.history:
         lines.append("Hist:")
         for item in obs.history:
-            lines.append(f"{item.step}: {item.ril} -> {item.status}")
+            label = f" ({_clean_one_line(item.target_label, 48)})" if item.target_label else ""
+            note = f" ({_clean_one_line(item.delta_note, 64)})" if item.delta_note else ""
+            lines.append(f"{item.step}: {item.ril}{label} -> {item.status}{note}")
     return "\n".join(lines)
 
 

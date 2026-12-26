@@ -4,6 +4,7 @@ from app import creative
 from app import live_youtube
 from app.native_plan import Goal
 from app.local_voice import strip_lead, WINDOW_COMMAND
+from app.quick_commands import quick_command
 from app.windows_observer import executable, process_instance
 from app.windows_mouse import foreground, identity
 from app.windows_direct import BROWSERS, website
@@ -35,7 +36,8 @@ def route(text,target,speech,onset,stop,recent,*,visible_only=False,suggestions=
         return desktop_plan("draw a flower" if key.endswith((" anything"," something")) else clean)
     if re.match(r"^(?:type|write|note)\b",key) and not visible_only:
         return None
-    if re.search(r"\b(?:never|not|don['’]?t|cancel|instead|stop|scratch that)\b",key):
+    quick = quick_command(clean)
+    if not quick and re.search(r"\b(?:never|not|don['’]?t|cancel|instead|stop|scratch that)\b",key):
         if visible_only or key.startswith("fill "):
             raise Reply("No action taken.")
         return None
@@ -44,7 +46,7 @@ def route(text,target,speech,onset,stop,recent,*,visible_only=False,suggestions=
                 or identity(target[0])[:2]!=target[1]
                 or (speech.instance and speech.instance!=process_instance(target[1][0]))):
             raise Reply("The original window isn't focused. Return to it and repeat.")
-    if WINDOW_COMMAND.fullmatch(clean):
+    if quick or WINDOW_COMMAND.fullmatch(clean):
         from app.windows_direct import direct_plan
         check()
         return direct_plan(clean,target)

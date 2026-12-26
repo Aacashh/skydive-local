@@ -3,12 +3,12 @@
 Provides:
   - Per-Monitor v2 DPI awareness (`enable_dpi_awareness`) so Win32, UIA, capture,
     and SendInput share one physical coordinate space.
-  - Fast screen capture (`ScreenCapturer`) using `mss` if installed else
-    `PIL.ImageGrab`, snapped to 16px multiples (default 960x544 API / 640x384 local),
-    JPEG Q80, fast pixel-diff `delta_pct`, and 64-bit difference `phash`.
-  - `BoundedUiaScanner`: persistent COM STA worker thread with a 250 ms soft budget
-    returning top-K (<=24) visible enabled interactive `UiNode` anchors with password
-    redaction, NEVER throwing "Too many controls" on dense web pages.
+  - Fast screen capture (`ScreenCapturer`) using `mss` if installed (thread-local)
+    else `PIL.ImageGrab`, model-aware `smart_resize` (`VisionProfile`), Lanczos
+    resampling, JPEG Q88 4:4:4 (or PNG), pixel-diff `delta_pct`, and 64-bit dHash.
+  - `BoundedUiaScanner`: persistent COM STA worker thread with a split 250 ms soft
+    budget returning top-K (<=24) visible enabled interactive `UiNode` anchors with
+    states/values and password redaction, NEVER throwing "Too many controls".
   - Optional Set-of-Marks (`annotate_som`) frame overlay helper.
 """
 from __future__ import annotations
@@ -17,11 +17,15 @@ import base64
 from collections import deque
 import ctypes as ct
 from ctypes import wintypes as w
+from dataclasses import dataclass
 import io
+import math
+import os
 import queue
 import threading
 import time
 from typing import Callable, List, Optional, Sequence, Tuple
+import warnings
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageGrab
@@ -36,10 +40,105 @@ from cua_protocol import (
 
 API_TARGET_SIZE = (960, 544)
 LOCAL_TARGET_SIZE = (640, 384)
-DEFAULT_JPEG_QUALITY = 80
+DEFAULT_JPEG_QUALITY = 88
 DEFAULT_UIA_BUDGET_S = 0.25
 DEFAULT_MAX_UI_NODES = 24
 DEFAULT_MAX_UIA_VISITED = 450
+
+
+@dataclass(frozen=True)
+class QuickProbe:
+    """Zero-encode lightweight frame snapshot for sub-10ms settle verification."""
+
+    thumb_gray: np.ndarray
+    phash: str
+    monitor_rect: Tuple[int, int, int, int]
+    ts: float
+    delta_pct: float = 0.0
+    roi_delta_pct: float = 0.0
+    tile_grid: Optional[np.ndarray] = None
+    raw_pil: Optional[Image.Image] = None
+
+
+@dataclass(frozen=True)
+class _CachedControlRef:
+    """Lightweight live control reference for native UIA pattern invocation."""
+
+    hwnd: int
+    runtime_id: Tuple[int, ...]
+    role: str
+    name: str
+    box: Tuple[int, int, int, int]
+    patterns: Tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class VisionProfile:
+    """Model-family image resizing and encoding profile."""
+
+    name: str
+    factor: int
+    min_pixels: int
+    max_pixels: int
+    max_edge: Optional[int] = None
+    jpeg_quality: int = DEFAULT_JPEG_QUALITY
+    image_format: str = "jpeg"
+    jpeg_subsampling: int = 0
+
+    def target_size_for(self, src_w: int, src_h: int) -> Tuple[int, int]:
+        return smart_resize(
+            src_w,
+            src_h,
+            factor=self.factor,
+            min_pixels=self.min_pixels,
+            max_pixels=self.max_pixels,
+            max_edge=self.max_edge,
+        )
+
+    def estimate_tokens(self, width: int, height: int) -> int:
+        f = max(1, int(self.factor))
+        return max(0, (int(width) // f) * (int(height) // f))
+
+
+DESKFORGE_VISION_PROFILE = VisionProfile(
+    name="deskforge",
+    factor=32,
+    min_pixels=262_144,
+    max_pixels=1_327_104,  # 1536x864 on 16:9 (1,296 tokens, 0.00% AR error)
+    max_edge=None,
+    jpeg_quality=88,
+    image_format="jpeg",
+)
+
+DESKFORGE_CPU_VIT_PROFILE = VisionProfile(
+    name="deskforge-cpu",
+    factor=32,
+    min_pixels=204_800,
+    max_pixels=589_824,  # 1024x576 on 16:9 (576 tokens, 0.00% AR error)
+    max_edge=None,
+    jpeg_quality=88,
+    image_format="jpeg",
+)
+
+LOCAL_9B_VISION_PROFILE = VisionProfile(
+    name="local-9b",
+    factor=32,
+    min_pixels=204_800,
+    max_pixels=589_824,  # 1024x576 on 16:9 (576 tokens, 0.00% AR error)
+    max_edge=None,
+    jpeg_quality=88,
+    image_format="jpeg",
+)
+
+MISTRAL_VISION_PROFILE = VisionProfile(
+    name="mistral",
+    factor=28,
+    min_pixels=196_000,
+    max_pixels=940_000,  # 1288x728 on 16:9 (1,196 tokens, 0.49% AR error)
+    max_edge=1540,
+    jpeg_quality=88,
+    image_format="jpeg",
+)
 
 _INTERACTIVE_ROLES = {
     "ButtonControl": "button",
@@ -85,11 +184,36 @@ def enable_dpi_awareness() -> bool:
         fn.argtypes = (w.HANDLE,)
         fn.restype = w.BOOL
         # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == -4
-        fn(ct.c_void_p(-4))
-        _dpi_initialized = True
-        return True
+        if bool(fn(ct.c_void_p(-4))):
+            _dpi_initialized = True
+            return True
+        if ct.get_last_error() == 5:  # ERROR_ACCESS_DENIED: already set for process
+            _dpi_initialized = True
+            return True
     except (AttributeError, OSError):
-        return False
+        pass
+    try:
+        shcore = ct.WinDLL("shcore", use_last_error=True)
+        sfa = shcore.SetProcessDpiAwareness
+        sfa.argtypes = (ct.c_int,)
+        sfa.restype = ct.c_long
+        hr = sfa(2)  # PROCESS_PER_MONITOR_DPI_AWARE
+        if hr == 0 or hr == -2147024891:  # S_OK or E_ACCESSDENIED (already set)
+            _dpi_initialized = True
+            return True
+    except (AttributeError, OSError):
+        pass
+    try:
+        user32 = ct.WinDLL("user32", use_last_error=True)
+        spd = user32.SetProcessDPIAware
+        spd.argtypes = ()
+        spd.restype = w.BOOL
+        if bool(spd()):
+            _dpi_initialized = True
+            return True
+    except (AttributeError, OSError):
+        pass
+    return False
 
 
 def monitor_dpi_scale(hwnd: int = 0) -> float:
@@ -142,6 +266,26 @@ def primary_monitor_rect(hwnd: int = 0) -> Tuple[int, int, int, int]:
                     r = info.rcMonitor
                     if r.right > r.left and r.bottom > r.top:
                         return int(r.left), int(r.top), int(r.right), int(r.bottom)
+        else:
+            pt = w.POINT()
+            gcp = user32.GetCursorPos
+            gcp.argtypes = (ct.POINTER(w.POINT),)
+            gcp.restype = w.BOOL
+            if gcp(ct.byref(pt)):
+                mfp = user32.MonitorFromPoint
+                mfp.argtypes = (w.POINT, w.DWORD)
+                mfp.restype = w.HANDLE
+                hmon = mfp(pt, 2)  # MONITOR_DEFAULTTONEAREST
+                if hmon:
+                    info = MonitorInfo()
+                    info.cbSize = ct.sizeof(MonitorInfo)
+                    gmi = user32.GetMonitorInfoW
+                    gmi.argtypes = (w.HANDLE, ct.POINTER(MonitorInfo))
+                    gmi.restype = w.BOOL
+                    if gmi(hmon, ct.byref(info)):
+                        r = info.rcMonitor
+                        if r.right > r.left and r.bottom > r.top:
+                            return int(r.left), int(r.top), int(r.right), int(r.bottom)
         gsm = user32.GetSystemMetrics
         gsm.argtypes = (ct.c_int,)
         gsm.restype = ct.c_int
@@ -176,8 +320,104 @@ def fit_snapped_size(
     return min(out_w, snap_dim(target_w, multiple)), min(out_h, snap_dim(target_h, multiple))
 
 
+def smart_resize(
+    src_w: int,
+    src_h: int,
+    *,
+    factor: int = 32,
+    min_pixels: int = 204_800,
+    max_pixels: int = 1_327_104,
+    max_edge: Optional[int] = None,
+) -> Tuple[int, int]:
+    """Aspect-preserving patch-aligned resize with zero letterboxing.
+
+    Finds `(w, h)` both divisible by `factor` satisfying
+    `min_pixels <= w * h <= max_pixels` (and `max(w, h) <= max_edge` if set),
+    polishing among valid `(w +/- factor, h +/- factor)` neighbors to minimize
+    relative aspect-ratio distortion.
+    """
+    f = max(1, int(factor))
+    min_px = max(f * f, int(min_pixels))
+    max_px = max(min_px, int(max_pixels))
+    if src_w <= 0 or src_h <= 0:
+        # Fallback to a clean 16:9 default within max_pixels.
+        src_w, src_h = 1920, 1080
+    src_ar = src_w / src_h
+    src_area = src_w * src_h
+
+    no_upscale = src_area >= min_px and src_w >= f and src_h >= f
+    s = 1.0
+    if src_area > max_px:
+        s = min(s, math.sqrt(max_px / src_area))
+    elif src_area < min_px:
+        s = math.sqrt(min_px / src_area)
+    if max_edge is not None and max_edge > 0:
+        s = min(s, int(max_edge) / max(src_w, src_h))
+
+    if s == 1.0 and no_upscale:
+        w_bar = max(f, (src_w // f) * f)
+        h_bar = max(f, (src_h // f) * f)
+    else:
+        w_bar = max(f, int(round((src_w * s) / f)) * f)
+        h_bar = max(f, int(round((src_h * s) / f)) * f)
+        if no_upscale:
+            w_bar = min(w_bar, (src_w // f) * f)
+            h_bar = min(h_bar, (src_h // f) * f)
+
+    def _valid(cw: int, ch: int) -> bool:
+        if cw < f or ch < f:
+            return False
+        if cw % f != 0 or ch % f != 0:
+            return False
+        if no_upscale and (cw > src_w or ch > src_h):
+            return False
+        area = cw * ch
+        if area < min_px or area > max_px:
+            return False
+        if max_edge is not None and max_edge > 0 and max(cw, ch) > int(max_edge):
+            return False
+        return True
+
+    if w_bar * h_bar > max_px:
+        beta = math.sqrt((w_bar * h_bar) / max_px)
+        w_bar = max(f, int(math.floor((w_bar / beta) / f)) * f)
+        h_bar = max(f, int(math.floor((h_bar / beta) / f)) * f)
+    if max_edge is not None and max_edge > 0 and max(w_bar, h_bar) > int(max_edge):
+        edge_s = int(max_edge) / max(w_bar, h_bar)
+        w_bar = max(f, int(math.floor((w_bar * edge_s) / f)) * f)
+        h_bar = max(f, int(math.floor((h_bar * edge_s) / f)) * f)
+    while w_bar * h_bar < min_px:
+        next_w = w_bar + f
+        next_h = h_bar + f
+        cand_w_ok = next_w * h_bar <= max_px and (max_edge is None or next_w <= int(max_edge))
+        cand_h_ok = w_bar * next_h <= max_px and (max_edge is None or next_h <= int(max_edge))
+        if not cand_w_ok and not cand_h_ok:
+            break
+        err_w = abs((next_w / h_bar) - src_ar) if cand_w_ok else float("inf")
+        err_h = abs((w_bar / next_h) - src_ar) if cand_h_ok else float("inf")
+        if err_w <= err_h:
+            w_bar = next_w
+        else:
+            h_bar = next_h
+
+    # Aspect-ratio neighbor polish among the 3x3 factor grid around (w_bar, h_bar).
+    candidates = [
+        (w_bar + dw, h_bar + dh)
+        for dw in (-f, 0, f)
+        for dh in (-f, 0, f)
+        if _valid(w_bar + dw, h_bar + dh)
+    ]
+    if candidates:
+        best_w, best_h = min(
+            candidates,
+            key=lambda wh: (abs((wh[0] / wh[1]) - src_ar) / src_ar, -(wh[0] * wh[1])),
+        )
+        return int(best_w), int(best_h)
+    return int(w_bar), int(h_bar)
+
+
 def _thumb_gray(image: Image.Image) -> np.ndarray:
-    small = image.convert("L").resize((64, 36), Image.Resampling.BILINEAR)
+    small = image.convert("L").resize((128, 72), Image.Resampling.BILINEAR)
     return np.asarray(small, dtype=np.int16)
 
 
@@ -187,6 +427,15 @@ def compute_frame_delta(prev_thumb: Optional[np.ndarray], curr_thumb: np.ndarray
         return 100.0
     diff = np.abs(curr_thumb - prev_thumb) > threshold
     return round(float(np.mean(diff) * 100.0), 2)
+
+
+def _compute_tile_grid(thumb_gray: np.ndarray, tiles_x: int = 16, tiles_y: int = 9) -> np.ndarray:
+    """Downsample 128x72 luma array into a compact (tiles_y, tiles_x) mean grid."""
+    h, w = thumb_gray.shape[:2]
+    ty = max(1, h // tiles_y)
+    tx = max(1, w // tiles_x)
+    cropped = thumb_gray[: ty * tiles_y, : tx * tiles_x]
+    return cropped.reshape(tiles_y, ty, tiles_x, tx).mean(axis=(1, 3)).astype(np.int16)
 
 
 def compute_phash(image: Image.Image) -> str:
@@ -199,12 +448,138 @@ def compute_phash(image: Image.Image) -> str:
     return f"{value:016x}"
 
 
-def encode_jpeg_b64(image: Image.Image, quality: int = DEFAULT_JPEG_QUALITY) -> str:
-    """Encode an RGB PIL image as JPEG base64."""
+def encode_jpeg_b64(
+    image: Image.Image,
+    quality: int = DEFAULT_JPEG_QUALITY,
+    *,
+    subsampling: int = 0,
+) -> str:
+    """Encode an RGB PIL image as JPEG base64 (default 4:4:4 chroma for sharp UI text)."""
     buf = io.BytesIO()
     rgb = image if image.mode == "RGB" else image.convert("RGB")
-    rgb.save(buf, format="JPEG", quality=int(quality), optimize=False)
+    rgb.save(buf, format="JPEG", quality=int(quality), subsampling=int(subsampling), optimize=False)
     return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def encode_png_b64(image: Image.Image) -> str:
+    """Encode an RGB PIL image as lossless PNG base64."""
+    buf = io.BytesIO()
+    rgb = image if image.mode == "RGB" else image.convert("RGB")
+    rgb.save(buf, format="PNG", compress_level=1)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def encode_frame_b64(
+    image: Image.Image,
+    *,
+    image_format: str = "jpeg",
+    jpeg_quality: int = DEFAULT_JPEG_QUALITY,
+    jpeg_subsampling: int = 0,
+) -> Tuple[str, str]:
+    """Encode a PIL frame returning `(base64_str, mime_type)`."""
+    fmt = (image_format or "jpeg").strip().lower()
+    if fmt == "png":
+        return encode_png_b64(image), "image/png"
+    return encode_jpeg_b64(image, quality=jpeg_quality, subsampling=jpeg_subsampling), "image/jpeg"
+
+
+def annotate_retry_marker(image: Image.Image, norm_xy: Tuple[int, int]) -> Image.Image:
+    """Draw a high-contrast red crosshair ring at the previous missed click location."""
+    marked = image.copy().convert("RGB")
+    draw = ImageDraw.Draw(marked)
+    w_img, h_img = marked.size
+    nx = max(0, min(1000, int(norm_xy[0])))
+    ny = max(0, min(1000, int(norm_xy[1])))
+    cx = round(nx * (w_img - 1) / 1000)
+    cy = round(ny * (h_img - 1) / 1000)
+    r = max(10, min(18, round(min(w_img, h_img) * 0.02)))
+    draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline="#ff2d2d", width=2)
+    arm = r + 5
+    draw.line((cx - arm, cy, cx - r // 2, cy), fill="#ff2d2d", width=2)
+    draw.line((cx + r // 2, cy, cx + arm, cy), fill="#ff2d2d", width=2)
+    draw.line((cx, cy - arm, cx, cy - r // 2), fill="#ff2d2d", width=2)
+    draw.line((cx, cy + r // 2, cx, cy + arm), fill="#ff2d2d", width=2)
+    return marked
+
+
+def diff_ui_nodes(before: Sequence[UiNode], after: Sequence[UiNode], *, max_chars: int = 140) -> str:
+    """Compute a compact structural ScreenReceipt diff between two UIA node lists."""
+    def _key(n: UiNode) -> Tuple[str, str]:
+        return (n.role, (n.name or "").strip())
+
+    def _fmt(n: UiNode) -> str:
+        nm = (n.name or "").strip()[:20]
+        return f'{n.role} "{nm}"' if nm else n.role
+
+    before_map: dict[Tuple[str, str], UiNode] = {}
+    after_map: dict[Tuple[str, str], UiNode] = {}
+    for n in before or ():
+        if n.name or n.role == "field":
+            before_map.setdefault(_key(n), n)
+    for n in after or ():
+        if n.name or n.role == "field":
+            after_map.setdefault(_key(n), n)
+
+    added = [_fmt(n) for k, n in after_map.items() if k not in before_map]
+    removed = [_fmt(n) for k, n in before_map.items() if k not in after_map]
+    changed = []
+    for k, an in after_map.items():
+        bn = before_map.get(k)
+        if bn is None:
+            continue
+        if an.states != bn.states or an.value != bn.value:
+            delta_bits = []
+            new_s = set(an.states) - set(bn.states)
+            if new_s:
+                delta_bits.append(",".join(sorted(new_s)))
+            if an.value != bn.value and an.value:
+                delta_bits.append(f'val="{an.value[:16]}"')
+            if delta_bits:
+                changed.append(f"{_fmt(an)} ({'; '.join(delta_bits)})")
+
+    parts = []
+    if added:
+        parts.append("+[" + ", ".join(added[:3]) + "]")
+    if removed:
+        parts.append("-[" + ", ".join(removed[:3]) + "]")
+    if changed:
+        parts.append("chg: " + ", ".join(changed[:2]))
+    if not parts:
+        return ""
+    summary = "UI: " + "; ".join(parts)
+    if len(summary) > max_chars:
+        return summary[: max_chars - 1].rstrip() + "…"
+    return summary
+
+
+class _StableNodeIdTracker:
+    """Assigns monotonic, turn-stable @id values in 1..99 (matching RIL_GBNF)."""
+
+    def __init__(self) -> None:
+        self._ids: dict[tuple, int] = {}
+        self._next_id = 1
+
+    def reset(self) -> None:
+        self._ids.clear()
+        self._next_id = 1
+
+    def assign(self, key: tuple) -> int:
+        existing = self._ids.get(key)
+        if existing is not None:
+            return existing
+        if self._next_id > 99:
+            # Compact by reclaiming stale slot starting from 1.
+            used = set(self._ids.values())
+            for cand in range(1, 100):
+                if cand not in used:
+                    self._ids[key] = cand
+                    return cand
+            self._ids.clear()
+            self._next_id = 1
+        assigned = self._next_id
+        self._next_id += 1
+        self._ids[key] = assigned
+        return assigned
 
 
 def annotate_som(image: Image.Image, nodes: Sequence[UiNode]) -> Image.Image:
@@ -230,29 +605,66 @@ def annotate_som(image: Image.Image, nodes: Sequence[UiNode]) -> Image.Image:
 
 
 class ScreenCapturer:
-    """Fast DPI-aware screen capturer using `mss` if available else `PIL.ImageGrab`."""
+    """Fast DPI-aware screen capturer using thread-local `mss` if available else `PIL.ImageGrab`."""
 
     def __init__(
         self,
         target_size: Tuple[int, int] = API_TARGET_SIZE,
         *,
-        jpeg_quality: int = DEFAULT_JPEG_QUALITY,
+        jpeg_quality: Optional[int] = None,
+        profile: Optional[VisionProfile] = None,
+        image_format: Optional[str] = None,
         grab_fn: Optional[Callable[[Tuple[int, int, int, int]], Image.Image]] = None,
     ) -> None:
         enable_dpi_awareness()
+        self.profile = profile
         self.target_size = (snap_dim(target_size[0]), snap_dim(target_size[1]))
-        self.jpeg_quality = int(jpeg_quality)
+        if jpeg_quality is not None:
+            self.jpeg_quality = int(jpeg_quality)
+        elif profile is not None:
+            self.jpeg_quality = int(profile.jpeg_quality)
+        else:
+            self.jpeg_quality = DEFAULT_JPEG_QUALITY
+        if image_format is not None:
+            self.image_format = image_format.strip().lower()
+        elif profile is not None:
+            self.image_format = profile.image_format.strip().lower()
+        else:
+            self.image_format = "jpeg"
         self._grab_fn = grab_fn
-        self._mss = None
+        self._mss_local = threading.local()
+        self._mss_instances: List[object] = []
         self._mss_lock = threading.Lock()
+        self._closed = False
         self._prev_thumb: Optional[np.ndarray] = None
         self._prev_rect: Optional[Tuple[int, int, int, int]] = None
-        if grab_fn is None:
-            try:
-                import mss  # type: ignore
-                self._mss = mss.mss()
-            except Exception:
-                self._mss = None
+        self._last_settled_pil: Optional[Image.Image] = None
+        self._last_settled_rect: Optional[Tuple[int, int, int, int]] = None
+        self._last_settled_ts: float = 0.0
+
+    def _get_thread_mss(self):
+        if self._closed:
+            return None
+        inst = getattr(self._mss_local, "inst", None)
+        if inst is not None:
+            return inst
+        try:
+            import mss  # type: ignore
+            inst = mss.mss()
+        except Exception:
+            self._mss_local.inst = None
+            return None
+        with self._mss_lock:
+            if self._closed:
+                try:
+                    inst.close()
+                except Exception:
+                    pass
+                self._mss_local.inst = None
+                return None
+            self._mss_local.inst = inst
+            self._mss_instances.append(inst)
+        return inst
 
     def _grab_raw(self, rect: Tuple[int, int, int, int]) -> Image.Image:
         if self._grab_fn is not None:
@@ -260,12 +672,46 @@ class ScreenCapturer:
         left, top, right, bottom = rect
         width = max(1, right - left)
         height = max(1, bottom - top)
-        if self._mss is not None:
-            with self._mss_lock:
-                if self._mss is not None:
-                    shot = self._mss.grab({"left": left, "top": top, "width": width, "height": height})
-                    return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+        inst = self._get_thread_mss()
+        if inst is not None:
+            shot = inst.grab({"left": left, "top": top, "width": width, "height": height})
+            return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
         return ImageGrab.grab(bbox=(left, top, right, bottom), all_screens=True).convert("RGB")
+
+    def capture_raw_thumb(
+        self,
+        rect: Optional[Tuple[int, int, int, int]] = None,
+        *,
+        hwnd: int = 0,
+        cache_settled: bool = False,
+        clear_settled: bool = False,
+    ) -> QuickProbe:
+        """Zero-encode lightweight frame probe for fast dirty-region settle checks."""
+        monitor_rect = rect or primary_monitor_rect(hwnd)
+        raw = self._grab_raw(monitor_rect)
+        now = time.monotonic()
+        thumb = _thumb_gray(raw)
+        tile_grid = _compute_tile_grid(thumb)
+        prev = self._prev_thumb if self._prev_rect == monitor_rect else None
+        delta_pct = compute_frame_delta(prev, thumb)
+        phash = compute_phash(raw)
+        if clear_settled:
+            self._last_settled_pil = None
+            self._last_settled_rect = None
+            self._last_settled_ts = 0.0
+        elif cache_settled:
+            self._last_settled_pil = raw
+            self._last_settled_rect = monitor_rect
+            self._last_settled_ts = now
+        return QuickProbe(
+            thumb_gray=thumb,
+            phash=phash,
+            monitor_rect=monitor_rect,
+            ts=now,
+            delta_pct=delta_pct,
+            tile_grid=tile_grid,
+            raw_pil=raw,
+        )
 
     def capture(
         self,
@@ -275,12 +721,46 @@ class ScreenCapturer:
         dpi_scale: Optional[float] = None,
         som_nodes: Sequence[UiNode] = (),
         update_reference: bool = True,
+        retry_marker_norm: Optional[Tuple[int, int]] = None,
+        quality_override: Optional[int] = None,
+        subsampling_override: Optional[int] = None,
+        reuse_settled_max_s: float = 0.15,
     ) -> ScreenFrame:
-        """Grab, snap-resize, compute pixel delta & phash, and JPEG-encode one frame."""
+        """Grab, Lanczos-resize, compute pixel delta & phash, and encode one frame."""
         monitor_rect = rect or primary_monitor_rect(hwnd)
-        raw = self._grab_raw(monitor_rect)
-        out_w, out_h = fit_snapped_size(raw.width, raw.height, self.target_size[0], self.target_size[1], 16)
-        resized = raw if (raw.width, raw.height) == (out_w, out_h) else raw.resize((out_w, out_h), Image.Resampling.BILINEAR)
+        now = time.monotonic()
+        if (
+            self._grab_fn is None
+            and reuse_settled_max_s > 0
+            and self._last_settled_pil is not None
+            and self._last_settled_rect == monitor_rect
+            and (now - self._last_settled_ts) <= reuse_settled_max_s
+        ):
+            raw = self._last_settled_pil
+        else:
+            raw = self._grab_raw(monitor_rect)
+            self._last_settled_pil = raw
+            self._last_settled_rect = monitor_rect
+            self._last_settled_ts = now
+        expected_w = max(1, monitor_rect[2] - monitor_rect[0])
+        expected_h = max(1, monitor_rect[3] - monitor_rect[1])
+        src_size = (int(raw.width), int(raw.height))
+        if self._grab_fn is None and src_size != (expected_w, expected_h):
+            warnings.warn(
+                f"Capture size {src_size} does not match monitor_rect size {(expected_w, expected_h)}; "
+                "DPI virtualization may be active.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        if self.profile is not None:
+            out_w, out_h = self.profile.target_size_for(raw.width, raw.height)
+        else:
+            out_w, out_h = fit_snapped_size(raw.width, raw.height, self.target_size[0], self.target_size[1], 16)
+        resized = (
+            raw
+            if (raw.width, raw.height) == (out_w, out_h)
+            else raw.resize((out_w, out_h), Image.Resampling.LANCZOS)
+        )
         thumb = _thumb_gray(resized)
         prev = self._prev_thumb if self._prev_rect == monitor_rect else None
         delta_pct = compute_frame_delta(prev, thumb)
@@ -289,31 +769,52 @@ class ScreenCapturer:
             self._prev_rect = monitor_rect
         phash = compute_phash(resized)
         to_encode = annotate_som(resized, som_nodes) if som_nodes else resized
-        jpeg_b64 = encode_jpeg_b64(to_encode, quality=self.jpeg_quality)
+        if retry_marker_norm is not None:
+            to_encode = annotate_retry_marker(to_encode, retry_marker_norm)
+        eff_q = self.jpeg_quality if quality_override is None else int(quality_override)
+        eff_sub = (
+            getattr(self.profile, "jpeg_subsampling", 0)
+            if subsampling_override is None
+            else int(subsampling_override)
+        )
+        data_b64, mime_type = encode_frame_b64(
+            to_encode,
+            image_format=self.image_format,
+            jpeg_quality=eff_q,
+            jpeg_subsampling=eff_sub,
+        )
         scale = monitor_dpi_scale(hwnd) if dpi_scale is None else float(dpi_scale)
         return ScreenFrame(
-            jpeg_b64=jpeg_b64,
+            jpeg_b64=data_b64,
             width=out_w,
             height=out_h,
             monitor_rect=monitor_rect,
             dpi_scale=scale,
-            ts=time.monotonic(),
+            ts=now,
             phash=phash,
             delta_pct=delta_pct,
+            mime_type=mime_type,
+            src_size=src_size,
         )
 
     def reset_delta(self) -> None:
         self._prev_thumb = None
         self._prev_rect = None
+        self._last_settled_pil = None
+        self._last_settled_rect = None
+        self._last_settled_ts = 0.0
 
     def close(self) -> None:
         with self._mss_lock:
-            if self._mss is not None:
-                try:
-                    self._mss.close()
-                except Exception:
-                    pass
-                self._mss = None
+            self._closed = True
+            instances = list(self._mss_instances)
+            self._mss_instances.clear()
+        for inst in instances:
+            try:
+                inst.close()
+            except Exception:
+                pass
+        self._mss_local = threading.local()
 
 
 class BoundedUiaScanner:
@@ -336,12 +837,458 @@ class BoundedUiaScanner:
         self.budget_s = max(0.02, float(budget_s))
         self.max_visited = max(50, int(max_visited))
         self._scan_fn = scan_fn
+        self._id_tracker = _StableNodeIdTracker()
+        self._control_refs: dict[int, _CachedControlRef] = {}
+        self._refs_lock = threading.Lock()
+        self._uia = None
+        self._uiac = None
+        self._sta_elements: dict[int, object] = {}
         self._requests: "queue.Queue[Optional[tuple]]" = queue.Queue()
         self._closed = threading.Event()
         self._thread: Optional[threading.Thread] = None
         if scan_fn is None:
             self._thread = threading.Thread(target=self._worker, name="cua-uia-sta", daemon=True)
             self._thread.start()
+
+    def reset_ids(self) -> None:
+        self._id_tracker.reset()
+        with self._refs_lock:
+            self._control_refs.clear()
+
+    def get_control_ref(self, node_id: int) -> Optional[_CachedControlRef]:
+        with self._refs_lock:
+            return self._control_refs.get(int(node_id))
+
+    @staticmethod
+    def _same_pid_popups(hwnd: int, limit: int = 3) -> List[int]:
+        """Return visible top-level popup/menu HWNDs sharing PID with `hwnd`."""
+        if not hwnd:
+            return []
+        try:
+            user32 = ct.WinDLL("user32", use_last_error=True)
+            target_pid = w.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ct.byref(target_pid))
+            if not target_pid.value:
+                return []
+            found: List[int] = []
+            cb_type = ct.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+
+            @cb_type
+            def _enum(h, _):
+                if len(found) >= limit:
+                    return False
+                if h == hwnd or not user32.IsWindowVisible(h):
+                    return True
+                pid = w.DWORD()
+                user32.GetWindowThreadProcessId(h, ct.byref(pid))
+                if pid.value != target_pid.value:
+                    return True
+                cls_buf = ct.create_unicode_buffer(64)
+                user32.GetClassNameW(h, cls_buf, len(cls_buf))
+                cls_name = cls_buf.value
+                # Focus on menus, dialogs, dropdowns, toolbars.
+                ex_style = int(user32.GetWindowLongW(h, -20) or 0)
+                if cls_name == "#32768" or (ex_style & 0x00000080) or user32.GetWindow(h, 4) == hwnd:
+                    found.append(int(h))
+                return True
+
+            user32.EnumWindows(_enum, 0)
+            return found
+        except Exception:
+            return []
+
+    @staticmethod
+    def _label_beside(
+        box: Tuple[int, int, int, int],
+        text_labels: Sequence[Tuple[str, Tuple[int, int, int, int]]],
+    ) -> str:
+        """Find a nearby static text label for an unnamed field/combo (Benson LabelBeside)."""
+        x1, y1, x2, y2 = box
+        best_dist = float("inf")
+        best_name = ""
+        for label, (lx1, ly1, lx2, ly2) in text_labels:
+            # Same horizontal row, to the left within 160 norm px.
+            v_overlap = min(y2, ly2) - max(y1, ly1)
+            if v_overlap >= 4 and lx2 <= x1 + 6:
+                dist = x1 - lx2
+                if 0 <= dist <= 160 and dist < best_dist:
+                    best_dist = dist
+                    best_name = label
+            # Directly above within 40 norm px.
+            elif abs(lx1 - x1) <= 45 and ly2 <= y1 + 4:
+                dist = (y1 - ly2) + 20
+                if 0 <= (y1 - ly2) <= 40 and dist < best_dist:
+                    best_dist = dist
+                    best_name = label
+        return best_name
+
+    def _finalize_candidates(
+        self,
+        hwnd: int,
+        raw_candidates: list,
+        max_nodes: int,
+        text_labels: Sequence[Tuple[str, Tuple[int, int, int, int]]] = (),
+        *,
+        store_sta_elements: bool = False,
+    ) -> Tuple[UiNode, ...]:
+        """Rank, apply LabelBeside, sort in reading order, and assign stable 1..99 IDs."""
+        raw_candidates.sort(key=lambda item: (-item[0], item[1], item[2]))
+        chosen = raw_candidates[:max_nodes]
+        chosen.sort(key=lambda item: (item[1], item[2]))
+        nodes: List[UiNode] = []
+        refs: dict[int, _CachedControlRef] = {}
+        sta_els: dict[int, object] = {}
+        for item in chosen:
+            priority, ny1, nx1, role, name, box, states, value, parent_name = item[:9]
+            rid = item[9] if len(item) > 9 else ()
+            patterns = item[10] if len(item) > 10 else ()
+            item_hwnd = item[11] if len(item) > 11 else hwnd
+            live_el = item[12] if len(item) > 12 else None
+            if not name and role in ("field", "combo") and text_labels:
+                inferred = self._label_beside(box, text_labels)
+                if inferred:
+                    name = inferred[:80]
+            if rid:
+                stable_key = (item_hwnd, rid)
+            else:
+                stable_key = (item_hwnd, role, name.casefold(), box[0] // 8, box[1] // 8)
+            nid = self._id_tracker.assign(stable_key)
+            # Avoid accidental duplicate IDs inside a single frame.
+            while nid in refs and len(refs) < 99:
+                nid = (nid % 99) + 1
+            nodes.append(
+                UiNode(
+                    id=nid,
+                    role=role,
+                    name=name,
+                    box=box,
+                    states=states,
+                    value=value,
+                    parent=parent_name,
+                )
+            )
+            refs[nid] = _CachedControlRef(
+                hwnd=item_hwnd,
+                runtime_id=rid,
+                role=role,
+                name=name,
+                box=box,
+                patterns=patterns,
+            )
+            if store_sta_elements and live_el is not None:
+                sta_els[nid] = live_el
+        if store_sta_elements:
+            self._sta_elements = sta_els
+        with self._refs_lock:
+            self._control_refs = refs
+        return tuple(nodes)
+
+    def _ensure_uia_com(self, budget_s: float):
+        """Lazily initialize and cache CUIAutomation8 on the persistent STA worker thread."""
+        if self._uia is not None and self._uiac is not None:
+            return self._uia, self._uiac
+        try:
+            import comtypes.client  # type: ignore
+            from comtypes.gen import UIAutomationClient as uiac  # type: ignore
+        except Exception:
+            import comtypes.client  # type: ignore
+            comtypes.client.GetModule("UIAutomationCore.dll")
+            from comtypes.gen import UIAutomationClient as uiac  # type: ignore
+        uia = comtypes.client.CreateObject(
+            "{e22ad333-b25f-460c-83d0-0581107395c9}",
+            interface=uiac.IUIAutomation,
+        )
+        try:
+            uia2 = uia.QueryInterface(uiac.IUIAutomation2)
+            uia2.TransactionTimeout = int(max(500, min(2500, budget_s * 4000)))
+            uia2.ConnectionTimeout = 1000
+            try:
+                uia2.AutoSetFocus = 0
+            except Exception:
+                pass
+        except Exception:
+            pass
+        self._uia = uia
+        self._uiac = uiac
+        return uia, uiac
+
+    def _scan_uia_cached(
+        self,
+        hwnd: int,
+        rect: Tuple[int, int, int, int],
+        max_nodes: int,
+        budget_s: float,
+    ) -> Optional[Tuple[UiNode, ...]]:
+        """Single-call batched CUIAutomation8 BuildUpdatedCache tree read (0 per-node IPC)."""
+        try:
+            uia, _uiac = self._ensure_uia_com(budget_s)
+        except Exception:
+            return None
+        try:
+            cache_req = uia.CreateCacheRequest()
+            cache_req.TreeScope = 7  # Element | Children | Descendants
+            # IMPORTANT: Do NOT filter out IsOffscreen==True at TreeFilter level —
+            # WinUI/XAML containers (e.g. Shell_TrayWnd) report IsOffscreen=True even
+            # when their visible child buttons are on-screen!
+            cache_req.TreeFilter = uia.ControlViewCondition
+
+            for prop_id in (
+                30003,  # ControlType
+                30005,  # Name
+                30001,  # BoundingRectangle
+                30010,  # IsEnabled
+                30022,  # IsOffscreen
+                30019,  # IsPassword
+                30008,  # HasKeyboardFocus
+                30000,  # RuntimeId
+                30045,  # ValueValue
+                30128,  # ToggleToggleState
+                30079,  # SelectionItemIsSelected
+                30070,  # ExpandCollapseExpandCollapseState
+                30031,  # IsInvokePatternAvailable
+                30041,  # IsTogglePatternAvailable
+                30036,  # IsSelectionItemPatternAvailable
+                30028,  # IsExpandCollapsePatternAvailable
+                30043,  # IsValuePatternAvailable
+            ):
+                try:
+                    cache_req.AddProperty(prop_id)
+                except Exception:
+                    pass
+
+            type_map = {
+                50000: "button",
+                50005: "link",
+                50019: "tab",
+                50007: "item",
+                50024: "item",
+                50029: "item",
+                50011: "menu",
+                50004: "field",
+                50030: "field",
+                50003: "combo",
+                50002: "checkbox",
+                50013: "radio",
+                50015: "slider",
+                50031: "button",
+            }
+            m_left, m_top, m_right, m_bottom = rect
+            deadline = time.monotonic() + budget_s
+            raw_candidates: list = []
+            text_labels: List[Tuple[str, Tuple[int, int, int, int]]] = []
+            seen_boxes = set()
+            visited = 0
+            max_cached_visited = max(self.max_visited, 1500)
+            self._sta_elements = {}
+
+            def _is_true(val) -> bool:
+                return (val is True) or (type(val) is int and val != 0)
+
+            def _as_int(val) -> Optional[int]:
+                return val if (isinstance(val, int) and not isinstance(val, bool)) else None
+
+            target_hwnds = [hwnd, *self._same_pid_popups(hwnd, limit=3)]
+            for scan_hwnd in target_hwnds:
+                if time.monotonic() >= deadline or visited >= max_cached_visited:
+                    break
+                try:
+                    root = uia.ElementFromHandleBuildCache(scan_hwnd, cache_req)
+                except Exception:
+                    continue
+                if not root:
+                    continue
+                stack = [(root, "", 0)]
+                while stack and visited < max_cached_visited and time.monotonic() < deadline:
+                    el, parent_name, depth = stack.pop()
+                    visited += 1
+                    try:
+                        is_offscreen = _is_true(el.CachedIsOffscreen)
+                        cid = int(el.CachedControlType)
+                        is_pwd = _is_true(el.CachedIsPassword)
+                        enabled = _is_true(el.CachedIsEnabled)
+                        focused = _is_true(el.CachedHasKeyboardFocus)
+                        name = "" if is_pwd else (el.CachedName or "").strip()[:80]
+                        br = el.CachedBoundingRectangle
+                        x1 = max(m_left, int(br.left))
+                        y1 = max(m_top, int(br.top))
+                        x2 = min(m_right, int(br.right))
+                        y2 = min(m_bottom, int(br.bottom))
+                        if not is_offscreen and cid == 50020 and name and x2 > x1 and y2 > y1:  # TextControl
+                            nx1, ny1 = screen_to_norm(x1, y1, rect)
+                            nx2, ny2 = screen_to_norm(x2, y2, rect)
+                            if nx2 > nx1 and ny2 > ny1:
+                                text_labels.append((name, (nx1, ny1, nx2, ny2)))
+                        role = type_map.get(cid)
+                        if not is_offscreen and role and enabled and (x2 - x1 >= 4) and (y2 - y1 >= 4):
+                            nx1, ny1 = screen_to_norm(x1, y1, rect)
+                            nx2, ny2 = screen_to_norm(x2, y2, rect)
+                            if nx2 > nx1 and ny2 > ny1:
+                                box_key = (role, name.casefold(), nx1 // 4, ny1 // 4, nx2 // 4, ny2 // 4)
+                                if box_key not in seen_boxes:
+                                    seen_boxes.add(box_key)
+                                    states: List[str] = []
+                                    value = ""
+                                    patterns: List[str] = []
+                                    if focused:
+                                        states.append("focused")
+                                    if is_pwd:
+                                        states.append("password")
+                                    if role == "field":
+                                        states.append("editable")
+                                    try:
+                                        if _is_true(el.GetCachedPropertyValue(30031)):
+                                            patterns.append("invoke")
+                                        if _is_true(el.GetCachedPropertyValue(30041)):
+                                            patterns.append("toggle")
+                                            ts = _as_int(el.GetCachedPropertyValue(30128))
+                                            if ts == 1:
+                                                states.append("checked")
+                                            elif ts == 0:
+                                                states.append("unchecked")
+                                        if _is_true(el.GetCachedPropertyValue(30036)):
+                                            patterns.append("select")
+                                            if _is_true(el.GetCachedPropertyValue(30079)):
+                                                states.append("selected")
+                                        if _is_true(el.GetCachedPropertyValue(30028)):
+                                            patterns.append("expand")
+                                            es = _as_int(el.GetCachedPropertyValue(30070))
+                                            if es == 1:
+                                                states.append("expanded")
+                                            elif es == 0:
+                                                states.append("collapsed")
+                                        if not is_pwd and role in ("field", "combo", "slider") and _is_true(el.GetCachedPropertyValue(30043)):
+                                            raw_val = el.GetCachedPropertyValue(30045)
+                                            if isinstance(raw_val, str):
+                                                cleaned = " ".join(raw_val.split())
+                                                if cleaned:
+                                                    value = cleaned[:32]
+                                    except Exception:
+                                        pass
+                                    try:
+                                        raw_rid = el.GetCachedPropertyValue(30000)
+                                        rid = tuple(int(v) for v in raw_rid) if raw_rid else ()
+                                    except Exception:
+                                        rid = ()
+                                    priority = _ROLE_PRIORITY.get(role, 1)
+                                    if focused:
+                                        priority += 4
+                                    if "selected" in states:
+                                        priority += 1
+                                    if name:
+                                        priority += 2
+                                    if scan_hwnd != hwnd:
+                                        priority += 2  # Prioritize active popup/menu controls!
+                                    if name or role == "field" or is_pwd:
+                                        raw_candidates.append(
+                                            (priority, ny1, nx1, role, name, (nx1, ny1, nx2, ny2), tuple(states), value, parent_name, rid, tuple(patterns), scan_hwnd, el)
+                                        )
+                        # Always traverse cached children even if container reported IsOffscreen=True.
+                        if role != "field" and depth < 32:
+                            next_parent = (
+                                name if (name and cid in (50026, 50033, 50008, 50021, 50009)) else parent_name
+                            )
+                            children = el.GetCachedChildren()
+                            if children:
+                                for idx in range(children.Length - 1, -1, -1):
+                                    stack.append((children.GetElement(idx), next_parent, depth + 1))
+                    except Exception:
+                        continue
+            if not raw_candidates:
+                return None
+            return self._finalize_candidates(hwnd, raw_candidates, max_nodes, text_labels, store_sta_elements=True)
+        except Exception:
+            return None
+
+    def _invoke_on_sta(self, node: UiNode, obs: AgentObservation) -> Tuple[bool, str]:
+        """Direct native UIA pattern invocation using STA-cached live COM element (0 ms search)."""
+        ref = self.get_control_ref(node.id)
+        if ref is None or not ref.runtime_id:
+            return False, "No cached RuntimeId"
+        if ref.role in ("field", "link", "slider"):
+            return False, f"Skipping UIA invoke for {ref.role}"
+        el = self._sta_elements.get(node.id)
+        if el is None or self._uiac is None:
+            return False, "No cached live element"
+        try:
+            if not bool(el.CurrentIsEnabled):
+                return False, "Live control disabled"
+            live_rid = tuple(int(v) for v in (el.GetRuntimeId() or ()))
+            if live_rid != ref.runtime_id:
+                return False, "Live control identity changed"
+            uiac = self._uiac
+            try:
+                if bool(el.CurrentIsOffscreen):
+                    raw_sip = el.GetCurrentPattern(10017)  # ScrollItemPattern
+                    if raw_sip:
+                        sip = raw_sip.QueryInterface(uiac.IUIAutomationScrollItemPattern)
+                        sip.ScrollIntoView()
+            except Exception:
+                pass
+
+            def _try_toggle() -> bool:
+                raw_pat = el.GetCurrentPattern(10015)  # TogglePattern
+                if not raw_pat:
+                    return False
+                pat = raw_pat.QueryInterface(uiac.IUIAutomationTogglePattern)
+                pat.Toggle()
+                return True
+
+            def _try_select() -> bool:
+                raw_pat = el.GetCurrentPattern(10010)  # SelectionItemPattern
+                if not raw_pat:
+                    return False
+                pat = raw_pat.QueryInterface(uiac.IUIAutomationSelectionItemPattern)
+                pat.Select()
+                return True
+
+            def _try_expand() -> bool:
+                raw_pat = el.GetCurrentPattern(10005)  # ExpandCollapsePattern
+                if not raw_pat:
+                    return False
+                pat = raw_pat.QueryInterface(uiac.IUIAutomationExpandCollapsePattern)
+                if int(pat.CurrentExpandCollapseState) == 0:
+                    pat.Expand()
+                else:
+                    pat.Collapse()
+                return True
+
+            def _try_invoke() -> bool:
+                raw_pat = el.GetCurrentPattern(10000)  # InvokePattern
+                if not raw_pat:
+                    return False
+                pat = raw_pat.QueryInterface(uiac.IUIAutomationInvokePattern)
+                pat.Invoke()
+                return True
+
+            if ref.role == "checkbox" and _try_toggle():
+                return True, f"UIA Toggle '{ref.name or ref.role}'"
+            if ref.role in ("tab", "radio", "item") and _try_select():
+                return True, f"UIA Select '{ref.name or ref.role}'"
+            if ref.role in ("menu", "combo") and _try_expand():
+                return True, f"UIA ExpandCollapse '{ref.name or ref.role}'"
+            if _try_invoke():
+                return True, f"UIA Invoke '{ref.name or ref.role}'"
+            if ref.role == "button" and _try_toggle():
+                return True, f"UIA Toggle '{ref.name or ref.role}'"
+            return False, "No supported UIA action pattern"
+        except Exception as exc:
+            return False, str(exc) or "UIA invoke failed"
+
+    def try_invoke_node(self, node: UiNode, obs: AgentObservation, *, timeout_s: float = 0.25) -> Tuple[bool, str]:
+        """Request native UIA pattern invocation on the persistent STA worker thread."""
+        if self._closed.is_set() or self._scan_fn is not None:
+            return False, "UIA invoke unavailable"
+        ref = self.get_control_ref(node.id)
+        if ref is None or not ref.runtime_id:
+            return False, "No cached RuntimeId"
+        if ref.role in ("field", "link", "slider"):
+            return False, f"Skipping UIA invoke for {ref.role}"
+        reply: "queue.Queue[Tuple[bool, str]]" = queue.Queue(maxsize=1)
+        self._requests.put(("__invoke__", node, obs, reply))
+        try:
+            return reply.get(timeout=timeout_s)
+        except queue.Empty:
+            return False, "UIA invoke timed out"
 
     def _worker(self) -> None:
         try:
@@ -351,8 +1298,10 @@ class BoundedUiaScanner:
                 req = self._requests.get()
                 if req is None:
                     return
-                _, _, _, _, reply = req
-                reply.put(())
+                if req[0] == "__invoke__":
+                    req[3].put((False, "uiautomation unavailable"))
+                else:
+                    req[4].put(())
             return
 
         with u.UIAutomationInitializerInThread():
@@ -360,12 +1309,69 @@ class BoundedUiaScanner:
                 req = self._requests.get()
                 if req is None:
                     return
+                if req[0] == "__invoke__":
+                    _, node, obs, reply = req
+                    try:
+                        reply.put(self._invoke_on_sta(node, obs))
+                    except Exception as exc:
+                        reply.put((False, str(exc)))
+                    continue
                 hwnd, rect, max_nodes, budget_s, reply = req
                 try:
-                    nodes = self._scan_uia(u, hwnd, rect, max_nodes, budget_s)
+                    cached = self._scan_uia_cached(hwnd, rect, max_nodes, budget_s)
+                    nodes = cached if cached is not None else self._scan_uia(u, hwnd, rect, max_nodes, budget_s)
                 except Exception:
                     nodes = ()
                 reply.put(nodes)
+
+    @staticmethod
+    def _read_control_states_and_value(ctrl, role: str, is_pwd: bool, focused: bool) -> Tuple[Tuple[str, ...], str]:
+        states: List[str] = []
+        value = ""
+        if focused:
+            states.append("focused")
+        if is_pwd:
+            states.append("password")
+        if role == "field":
+            states.append("editable")
+        try:
+            sel = ctrl.GetSelectionItemPattern()
+            if sel is not None and bool(sel.IsSelected):
+                states.append("selected")
+        except Exception:
+            pass
+        try:
+            tog = ctrl.GetTogglePattern()
+            if tog is not None:
+                tstate = tog.ToggleState
+                if tstate == 1:
+                    states.append("checked")
+                elif tstate == 0:
+                    states.append("unchecked")
+        except Exception:
+            pass
+        try:
+            exp = ctrl.GetExpandCollapsePattern()
+            if exp is not None:
+                estate = exp.ExpandCollapseState
+                if estate == 1:
+                    states.append("expanded")
+                elif estate == 0:
+                    states.append("collapsed")
+        except Exception:
+            pass
+        if not is_pwd and role in ("field", "combo", "slider"):
+            try:
+                vp = ctrl.GetValuePattern()
+                if vp is not None:
+                    raw_val = vp.Value
+                    if isinstance(raw_val, str):
+                        cleaned = " ".join(raw_val.split())
+                        if cleaned:
+                            value = cleaned[:32]
+            except Exception:
+                pass
+        return tuple(states), value
 
     def _scan_uia(
         self,
@@ -381,22 +1387,27 @@ class BoundedUiaScanner:
         if not root:
             return ()
         m_left, m_top, m_right, m_bottom = rect
-        deadline = time.monotonic() + budget_s
+        now = time.monotonic()
+        deadline = now + budget_s
+        # Split BFS budget: ~32% (80 ms @ 250 ms) shallow chrome, ~68% (170 ms) focused/document subtree.
+        chrome_deadline = now + min(0.08, budget_s * 0.32)
         pending = deque([(root, "", 0)])
+        deferred = deque()
         raw_candidates: List[Tuple[int, int, int, str, str, Tuple[int, int, int, int], Tuple[str, ...], str, str]] = []
         seen_boxes = set()
         visited = 0
 
-        while pending and visited < self.max_visited and time.monotonic() < deadline:
-            ctrl, parent_name, depth = pending.popleft()
+        def _visit_item(ctrl, parent_name: str, depth: int, allow_deep_enqueue: bool) -> None:
+            nonlocal visited
             visited += 1
             try:
                 if depth > 0 and ctrl.IsOffscreen:
-                    continue
+                    return
                 ctype = ctrl.ControlTypeName
                 is_pwd = bool(ctrl.IsPassword)
                 enabled = bool(ctrl.IsEnabled)
                 role = _INTERACTIVE_ROLES.get(ctype)
+                focused = bool(ctrl.HasKeyboardFocus)
                 name = ""
                 if not is_pwd:
                     name = (ctrl.Name or "").strip()[:80]
@@ -413,51 +1424,61 @@ class BoundedUiaScanner:
                             box_key = (role, name.casefold(), nx1 // 4, ny1 // 4, nx2 // 4, ny2 // 4)
                             if box_key not in seen_boxes:
                                 seen_boxes.add(box_key)
-                                states: List[str] = []
-                                focused = bool(ctrl.HasKeyboardFocus)
-                                if focused:
-                                    states.append("focused")
-                                if is_pwd:
-                                    states.append("password")
-                                if role == "field":
-                                    states.append("editable")
+                                states, value = self._read_control_states_and_value(ctrl, role, is_pwd, focused)
                                 priority = _ROLE_PRIORITY.get(role, 1)
                                 if focused:
                                     priority += 4
+                                if "selected" in states:
+                                    priority += 1
                                 if name:
                                     priority += 2
                                 # Prefer named controls or focused/editable fields.
                                 if name or role == "field" or is_pwd:
                                     raw_candidates.append(
-                                        (priority, ny1, nx1, role, name, (nx1, ny1, nx2, ny2), tuple(states), "", parent_name)
+                                        (priority, ny1, nx1, role, name, (nx1, ny1, nx2, ny2), states, value, parent_name)
                                     )
                 # Traverse children unless inside an edit field or past safe depth.
                 if role != "field" and depth < 32:
-                    next_parent = name if (name and ctype in ("GroupControl", "PaneControl", "ListControl", "ToolBarControl", "MenuControl")) else parent_name
-                    for child in ctrl.GetChildren():
-                        if time.monotonic() >= deadline:
-                            break
-                        pending.append((child, next_parent, depth + 1))
+                    next_parent = (
+                        name
+                        if (name and ctype in ("GroupControl", "PaneControl", "ListControl", "ToolBarControl", "MenuControl"))
+                        else parent_name
+                    )
+                    children = ctrl.GetChildren()
+                    if allow_deep_enqueue:
+                        for child in children:
+                            if time.monotonic() >= deadline:
+                                break
+                            if focused or ctype == "DocumentControl":
+                                pending.appendleft((child, next_parent, depth + 1))
+                            else:
+                                pending.append((child, next_parent, depth + 1))
+                    else:
+                        for child in children:
+                            if time.monotonic() >= deadline:
+                                break
+                            if depth + 1 <= 4:
+                                pending.append((child, next_parent, depth + 1))
+                            elif focused or ctype == "DocumentControl":
+                                deferred.appendleft((child, next_parent, depth + 1))
+                            else:
+                                deferred.append((child, next_parent, depth + 1))
             except Exception:
-                continue
+                return
+
+        # Phase 1: shallow chrome pass (tabs, address bars, toolbars, buttons).
+        while pending and visited < self.max_visited and time.monotonic() < chrome_deadline:
+            ctrl, parent_name, depth = pending.popleft()
+            _visit_item(ctrl, parent_name, depth, allow_deep_enqueue=False)
+
+        # Phase 2: remaining budget prioritized toward focused/document subtrees.
+        pending.extend(deferred)
+        while pending and visited < self.max_visited and time.monotonic() < deadline:
+            ctrl, parent_name, depth = pending.popleft()
+            _visit_item(ctrl, parent_name, depth, allow_deep_enqueue=True)
 
         # Sort by priority desc, then reading order (top-to-bottom, left-to-right).
-        raw_candidates.sort(key=lambda item: (-item[0], item[1], item[2]))
-        chosen = raw_candidates[:max_nodes]
-        # Re-sort chosen controls in reading order so @1..@K flow top-to-bottom visually.
-        chosen.sort(key=lambda item: (item[1], item[2]))
-        return tuple(
-            UiNode(
-                id=idx,
-                role=role,
-                name=name,
-                box=box,
-                states=states,
-                value=value,
-                parent=parent,
-            )
-            for idx, (_, _, _, role, name, box, states, value, parent) in enumerate(chosen, 1)
-        )
+        return self._finalize_candidates(hwnd, raw_candidates, max_nodes)
 
     def scan(
         self,
@@ -500,48 +1521,112 @@ class DesktopPerception:
         self,
         *,
         target_size: Tuple[int, int] = API_TARGET_SIZE,
-        jpeg_quality: int = DEFAULT_JPEG_QUALITY,
-        max_ui_nodes: int = DEFAULT_MAX_UI_NODES,
+        jpeg_quality: Optional[int] = None,
+        profile: Optional[VisionProfile] = None,
+        image_format: Optional[str] = None,
+        max_ui_nodes: Optional[int] = None,
         uia_budget_s: float = DEFAULT_UIA_BUDGET_S,
         capturer: Optional[ScreenCapturer] = None,
         scanner: Optional[BoundedUiaScanner] = None,
         window_info_fn: Optional[Callable[[], Tuple[int, str, str, Tuple[int, int, int, int], Tuple[int, int], str]]] = None,
     ) -> None:
         enable_dpi_awareness()
-        self.capturer = capturer or ScreenCapturer(target_size=target_size, jpeg_quality=jpeg_quality)
-        self.scanner = scanner or BoundedUiaScanner(max_nodes=max_ui_nodes, budget_s=uia_budget_s)
+        self.profile = profile
+        self.capturer = capturer or ScreenCapturer(
+            target_size=target_size,
+            jpeg_quality=jpeg_quality,
+            profile=profile,
+            image_format=image_format,
+        )
+        eff_max_nodes = (
+            (48 if profile is MISTRAL_VISION_PROFILE else DEFAULT_MAX_UI_NODES)
+            if max_ui_nodes is None
+            else int(max_ui_nodes)
+        )
+        self.scanner = scanner or BoundedUiaScanner(max_nodes=eff_max_nodes, budget_s=uia_budget_s)
         self._window_info_fn = window_info_fn
         self._observer = None
+        self._prewarm_cache: Optional[Tuple[float, int, str, Tuple[UiNode, ...]]] = None
+        self._prewarm_lock = threading.Lock()
+
+    @staticmethod
+    def _classify_window_state(hwnd: int, app_exe: str, is_shell: bool) -> str:
+        if not hwnd or is_shell or app_exe == "desktop":
+            return "desktop"
+        try:
+            user32 = ct.WinDLL("user32", use_last_error=True)
+            is_iconic = user32.IsIconic
+            is_iconic.argtypes = (w.HWND,)
+            is_iconic.restype = w.BOOL
+            if is_iconic(hwnd):
+                return "minimized"
+            is_zoomed = user32.IsZoomed
+            is_zoomed.argtypes = (w.HWND,)
+            is_zoomed.restype = w.BOOL
+            if is_zoomed(hwnd):
+                return "maximized"
+            get_fg = user32.GetForegroundWindow
+            get_fg.argtypes = ()
+            get_fg.restype = w.HWND
+            if int(get_fg() or 0) == int(hwnd):
+                return "focused"
+        except Exception:
+            pass
+        return "normal"
 
     def _read_window_info(self) -> Tuple[int, str, str, Tuple[int, int, int, int], Tuple[int, int], str]:
         if self._window_info_fn is not None:
             return self._window_info_fn()
-        from app.windows_mouse import cursor, foreground, identity
+        from app.windows_mouse import cursor, foreground
         from app.windows_observer import WindowObserver, capture_target, executable
+        try:
+            from app.windows_focus import is_shell_window, safe_identity
+        except Exception:
+            is_shell_window = None
+            safe_identity = None
 
         if self._observer is None:
             self._observer = WindowObserver()
+        own_pid = os.getpid()
         hwnd = foreground()
         bound = None
+        cls_name = ""
         if hwnd:
             try:
-                pid, title, _ = identity(hwnd)
-                bound = (pid, title)
+                if safe_identity is not None:
+                    pid, title, _, cls_name = safe_identity(hwnd)
+                else:
+                    from app.windows_mouse import identity
+                    pid, title, _ = identity(hwnd)
+                if pid == own_pid:
+                    hwnd = 0
+                    cls_name = ""
+                else:
+                    bound = (pid, title)
             except RuntimeError:
                 hwnd = 0
+                cls_name = ""
         if not hwnd:
+            cls_name = ""
             target = capture_target()
             if target:
-                hwnd, bound = target
+                t_hwnd, t_bound = target
+                if t_bound and t_bound[0] != own_pid:
+                    hwnd, bound = t_hwnd, t_bound
         app_exe = "desktop"
         title = ""
         target_tag = ""
         if hwnd and bound:
             title = bound[1]
-            try:
-                app_exe = executable(bound)
-            except Exception:
-                app_exe = "unknown"
+            shell = bool(is_shell_window(hwnd, cls_name)) if is_shell_window is not None else False
+            if shell and not title:
+                app_exe = "desktop"
+                title = cls_name or "Desktop"
+            else:
+                try:
+                    app_exe = executable(bound)
+                except Exception:
+                    app_exe = "unknown"
             try:
                 target_tag = self._observer.snapshot(hwnd).target_tag
             except Exception:
@@ -552,6 +1637,75 @@ class DesktopPerception:
         except Exception:
             cur_px = (rect[0], rect[1])
         return hwnd, app_exe, title, rect, cur_px, target_tag
+
+    def _read_window_context(self, hwnd: int, app_exe: str) -> Tuple[str, Tuple[str, ...]]:
+        if self._window_info_fn is not None:
+            return "", ()
+        is_shell = False
+        open_windows: Tuple[str, ...] = ()
+        try:
+            from app.windows_focus import is_shell_window, list_top_windows
+            if hwnd:
+                is_shell = bool(is_shell_window(hwnd))
+            summaries = list_top_windows(exclude_pid=os.getpid(), max_items=6)
+            formatted = []
+            for s in summaries:
+                label = s.exe or s.title or "app"
+                if s.title and s.title.casefold() != label.casefold():
+                    short_title = s.title[:28] + ("…" if len(s.title) > 28 else "")
+                    formatted.append(f"{label}: {short_title} ({s.state})")
+                else:
+                    formatted.append(f"{label} ({s.state})")
+            open_windows = tuple(formatted)
+        except Exception:
+            pass
+        window_state = self._classify_window_state(hwnd, app_exe, is_shell)
+        return window_state, open_windows
+
+    @staticmethod
+    def _focused_node_signature(nodes: Sequence[UiNode]) -> str:
+        for node in nodes:
+            if "focused" in node.states:
+                name = node.name[:40]
+                if "password" in node.states:
+                    return f"{node.role} (password)"
+                if node.value:
+                    return f'{node.role} "{name}" val="{node.value[:24]}"'
+                return f'{node.role} "{name}"'
+        return ""
+
+    def prewarm_uia(self) -> None:
+        """Speculatively warm the UIA tree on the foreground HWND during live partial speech."""
+        def _run():
+            try:
+                hwnd, _app_exe, title, rect, _cur, _tag = self._read_window_info()
+                if not hwnd:
+                    return
+                nodes = self.scanner.scan(hwnd, rect)
+                with self._prewarm_lock:
+                    self._prewarm_cache = (time.monotonic(), int(hwnd), str(title or ""), nodes)
+            except Exception:
+                pass
+
+        threading.Thread(target=_run, name="cua-uia-prewarm", daemon=True).start()
+
+    def try_invoke_node(self, node: UiNode, obs: AgentObservation) -> Tuple[bool, str]:
+        """Delegate native UIA pattern invocation to the scanner STA worker."""
+        fn = getattr(self.scanner, "try_invoke_node", None)
+        if not callable(fn):
+            return False, "UIA invoke unavailable"
+        return fn(node, obs)
+
+    def _consume_prewarm_nodes(self, hwnd: int, title: str, max_age_s: float = 0.25) -> Optional[Tuple[UiNode, ...]]:
+        with self._prewarm_lock:
+            cached = self._prewarm_cache
+            self._prewarm_cache = None
+        if cached is None:
+            return None
+        ts, c_hwnd, c_title, nodes = cached
+        if (time.monotonic() - ts) <= max_age_s and int(hwnd) == c_hwnd and str(title or "") == c_title:
+            return nodes
+        return None
 
     def capture(
         self,
@@ -564,30 +1718,56 @@ class DesktopPerception:
         history: Sequence[StepSummary] = (),
         include_ui: bool = True,
         som: bool = False,
+        retry_marker_norm: Optional[Tuple[int, int]] = None,
+        adaptive_quality: bool = False,
     ) -> AgentObservation:
         """Capture one unified observation (screen frame + bounded UIA anchors + metadata)."""
         hwnd, app_exe, title, rect, cur_px, target_tag = self._read_window_info()
+        window_state, open_windows = self._read_window_context(hwnd, app_exe)
         cursor_norm = screen_to_norm(cur_px[0], cur_px[1], rect)
 
         # Overlap bounded UIA scan with screen capture when Som isn't needed before encoding,
         # or run UIA first when SoM overlay must be painted onto the JPEG.
         nodes: Tuple[UiNode, ...] = ()
-        if include_ui and som:
-            nodes = self.scanner.scan(hwnd, rect)
-            frame = self.capturer.capture(rect=rect, hwnd=hwnd, som_nodes=nodes)
-        elif include_ui:
-            result_box: List[Tuple[UiNode, ...]] = []
-            t = threading.Thread(
-                target=lambda: result_box.append(self.scanner.scan(hwnd, rect)),
-                daemon=True,
-            )
-            t.start()
-            frame = self.capturer.capture(rect=rect, hwnd=hwnd)
-            t.join(timeout=self.scanner.budget_s + 0.15)
-            nodes = result_box[0] if result_box else ()
-        else:
-            frame = self.capturer.capture(rect=rect, hwnd=hwnd)
+        prewarmed = self._consume_prewarm_nodes(hwnd, title) if include_ui else None
+        extra_cap_kw: dict = {}
+        if retry_marker_norm is not None:
+            extra_cap_kw["retry_marker_norm"] = retry_marker_norm
 
+        if include_ui and (som or adaptive_quality):
+            nodes = prewarmed if prewarmed is not None else self.scanner.scan(hwnd, rect)
+            if adaptive_quality:
+                # Routine rich-UIA turns use Q76 4:2:0 (~3x faster upload); retry/thin UIA keeps Q88 4:4:4.
+                if retry_marker_norm is not None or len(nodes) < 6:
+                    extra_cap_kw["quality_override"] = 88
+                    extra_cap_kw["subsampling_override"] = 0
+                else:
+                    extra_cap_kw["quality_override"] = 76
+                    extra_cap_kw["subsampling_override"] = 2
+            frame = self.capturer.capture(
+                rect=rect,
+                hwnd=hwnd,
+                som_nodes=(nodes if som else ()),
+                **extra_cap_kw,
+            )
+        elif include_ui:
+            if prewarmed is not None:
+                nodes = prewarmed
+                frame = self.capturer.capture(rect=rect, hwnd=hwnd, **extra_cap_kw)
+            else:
+                result_box: List[Tuple[UiNode, ...]] = []
+                t = threading.Thread(
+                    target=lambda: result_box.append(self.scanner.scan(hwnd, rect)),
+                    daemon=True,
+                )
+                t.start()
+                frame = self.capturer.capture(rect=rect, hwnd=hwnd, **extra_cap_kw)
+                t.join(timeout=self.scanner.budget_s + 0.15)
+                nodes = result_box[0] if result_box else ()
+        else:
+            frame = self.capturer.capture(rect=rect, hwnd=hwnd, **extra_cap_kw)
+
+        focused_control = self._focused_node_signature(nodes)
         return AgentObservation(
             turn_id=turn_id,
             epoch=epoch,
@@ -603,14 +1783,98 @@ class DesktopPerception:
             delta_pct=frame.delta_pct,
             hwnd=hwnd,
             target_tag=target_tag,
+            window_state=window_state,
+            open_windows=open_windows,
+            focused_control=focused_control,
+        )
+
+    def quick_probe(
+        self,
+        rect: Optional[Tuple[int, int, int, int]] = None,
+        *,
+        hwnd: int = 0,
+        cache_settled: bool = False,
+        clear_settled: bool = False,
+    ) -> QuickProbe:
+        """Zero-encode lightweight frame probe for fast settle verification."""
+        return self.capturer.capture_raw_thumb(
+            rect=rect, hwnd=hwnd, cache_settled=cache_settled, clear_settled=clear_settled
         )
 
     def quick_frame(self, rect: Optional[Tuple[int, int, int, int]] = None, *, hwnd: int = 0) -> ScreenFrame:
         """Capture a lightweight frame without mutating the turn-to-turn reference thumbnail."""
         return self.capturer.capture(rect=rect, hwnd=hwnd, update_reference=False)
 
+    @staticmethod
+    def _read_gui_focus_sig(hwnd: int) -> object:
+        """Fast (<0.5ms) pure-Win32 focused control + caret signature via GetGUIThreadInfo."""
+        if not hwnd:
+            return None
+        try:
+            user32 = ct.WinDLL("user32", use_last_error=True)
+
+            class _GuiInfo(ct.Structure):
+                _fields_ = [
+                    ("cbSize", w.DWORD),
+                    ("flags", w.DWORD),
+                    ("hwndActive", w.HWND),
+                    ("hwndFocus", w.HWND),
+                    ("hwndCapture", w.HWND),
+                    ("hwndMenuOwner", w.HWND),
+                    ("hwndMoveSize", w.HWND),
+                    ("hwndCaret", w.HWND),
+                    ("rcCaret", w.RECT),
+                ]
+
+            tid = int(user32.GetWindowThreadProcessId(hwnd, None) or 0)
+            info = _GuiInfo()
+            info.cbSize = ct.sizeof(_GuiInfo)
+            if tid and user32.GetGUIThreadInfo(tid, ct.byref(info)):
+                r = info.rcCaret
+                return (
+                    int(info.hwndFocus or 0),
+                    (int(r.left), int(r.top), int(r.right), int(r.bottom)),
+                )
+        except Exception:
+            pass
+        return None
+
+    def light_state(self, hwnd: int = 0) -> Tuple[int, str, str, bool, object]:
+        """Fast (<3 ms) pure-Win32 structural window snapshot for post-action settle verification."""
+        if self._window_info_fn is not None:
+            w_hwnd, app_exe, title, _rect, _cur, _tag = self._window_info_fn()
+            eff = int(w_hwnd or hwnd or 0)
+            return (eff, app_exe or "", title or "", False, None)
+        try:
+            from app.windows_focus import is_iconic, is_shell_window, safe_identity
+            from app.windows_mouse import foreground
+            from app.windows_observer import executable
+
+            eff_hwnd = int(hwnd or foreground() or 0)
+            if not eff_hwnd:
+                return (0, "", "", False, None)
+            pid, title, _rect, cls = safe_identity(eff_hwnd)
+            if pid == os.getpid():
+                return (eff_hwnd, "", title or "", bool(is_iconic(eff_hwnd)), None)
+            shell = bool(is_shell_window(eff_hwnd, cls))
+            if shell and not title:
+                app_exe = "desktop"
+            else:
+                try:
+                    app_exe = executable((pid, title))
+                except Exception:
+                    app_exe = ""
+            focus_sig = self._read_gui_focus_sig(eff_hwnd)
+            return (eff_hwnd, app_exe, title or "", bool(is_iconic(eff_hwnd)), focus_sig)
+        except Exception:
+            return (int(hwnd or 0), "", "", False, None)
+
     def reset(self) -> None:
         self.capturer.reset_delta()
+        if hasattr(self.scanner, "reset_ids"):
+            self.scanner.reset_ids()
+        with self._prewarm_lock:
+            self._prewarm_cache = None
 
     def close(self) -> None:
         self.scanner.close()

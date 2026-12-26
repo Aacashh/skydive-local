@@ -34,6 +34,53 @@ def bound_step(op="append", turn=0, epoch=0, state_version=1, target_tag="tag-a"
 
 
 class DirectTests(unittest.TestCase):
+    def test_single_navigation_commands_skip_visual_planner(self):
+        target = (7, (981, "YouTube - Brave"))
+        for text, expected in [("Scroll down.", ("scroll", "down")),
+                               ("please scroll up", ("scroll", "up")),
+                               ("scroll down a little", ("scroll", "down a little")),
+                               ("scroll the page down a lot", ("scroll", "down a lot")),
+                               ("go to home", ("press", "alt home"))]:
+            with patch.object(d, "identity", return_value=target[1]), \
+                 patch.object(d, "foreground", return_value=7), \
+                 patch.object(d, "executable", return_value="brave.exe"), \
+                 patch.object(d, "run_routed", return_value=(None, ())) as route:
+                self.assertIsNotNone(d.run_window_command(text, target, threading.Event()))
+                route.assert_called_once()
+                self.assertEqual(route.call_args.args[0][0].payload[:2], expected)
+
+    def test_run_direct_scroll_uses_eased_ticks_and_shorts_key(self):
+        stop = threading.Event()
+        mouse = Mock()
+        mouse.bound = (1234, "YouTube - Brave", (0, 0, 1000, 800))
+        mouse.last = (500, 400)
+        with patch.object(d, "identity", return_value=(1234, "YouTube - Brave", (0, 0, 1000, 800))), \
+             patch.object(d, "executable", return_value="brave.exe"), \
+             patch.object(d, "foreground", return_value=5), \
+             patch.object(d, "is_minimized", return_value=False), \
+             patch.object(d, "Mouse", return_value=mouse), \
+             patch.object(d, "emit") as emit:
+            d.run_direct(Goal("Windows", "scroll", ("scroll", "down", 5, (1234, "YouTube - Brave"))), stop, require_focus=True)
+            self.assertEqual(emit.call_count, 7)
+            total = 0
+            for call in emit.call_args_list:
+                raw_data = call.args[0].data.mouse.data
+                signed = raw_data - (1 << 32) if raw_data >= (1 << 31) else raw_data
+                total += signed
+            self.assertEqual(total, -8 * 120)
+
+        mouse.bound = (1234, "YouTube Shorts - Brave", (0, 0, 1000, 800))
+        with patch.object(d, "identity", return_value=(1234, "YouTube Shorts - Brave", (0, 0, 1000, 800))), \
+             patch.object(d, "executable", return_value="brave.exe"), \
+             patch.object(d, "foreground", return_value=5), \
+             patch.object(d, "is_minimized", return_value=False), \
+             patch.object(d, "Mouse", return_value=mouse), \
+             patch.object(d, "emit") as emit:
+            d.run_direct(Goal("Windows", "scroll", ("scroll", "down", 5, (1234, "YouTube Shorts - Brave"))), stop, require_focus=True)
+            emit.assert_called_once()
+            # Two keyboard events (key down + key up) for Down arrow (VK 40)
+            self.assertEqual([ev.data.key.key for ev in emit.call_args.args], [40, 40])
+
     def test_chords(self):
         self.assertEqual(d.chord("Control plus A"), (17,65))
         for name in ("ctrl+e","control e","unknown","shift shift c"):
@@ -57,6 +104,16 @@ class DirectTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 d.run_direct(d.Goal("Windows","test",("open","test")),stop)
             launch.assert_not_called()
+
+    def test_hwnd_pid_falls_back_to_safe_identity_for_shell_windows(self):
+        with patch.object(d, "identity", side_effect=RuntimeError("empty title")), \
+             patch.object(d, "safe_identity", return_value=(4242, "", (0, 0, 1920, 1080), "Shell_TrayWnd")):
+            self.assertEqual(d._hwnd_pid(77), 4242)
+
+    def test_unrecognized_open_app_falls_through_to_cua(self):
+        stop = threading.Event()
+        with patch.object(d, "focus_or_launch_app", side_effect=ValueError("No confident installed app match.")):
+            self.assertIsNone(d.run_window_command("Open NonexistentWidgetXYZ", None, stop))
 
 
 class RouterBoundaryTests(unittest.TestCase):
