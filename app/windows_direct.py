@@ -156,6 +156,7 @@ SITE_ALIASES = {
     "youtube": "youtube.com",
     "gmail": "mail.google.com",
     "github": "github.com",
+    "linkedin": "linkedin.com",
     "reddit": "reddit.com",
     "chatgpt": "chatgpt.com",
     "google": "google.com",
@@ -874,6 +875,92 @@ def run_window_command(
         raise
 
 
+_COPY_URL_RE = re.compile(
+    r"^copy\s+(?:the\s+|this\s+|my\s+|current\s+)?"
+    r"(?:(?:page|tab|browser|current|profile|linkedin|github|website|site)\s+)*"
+    r"(?:link|url|address|web\s+address)(?:\s+from\s+(?:the\s+)?(?:address\s+bar|url\s+bar|browser|here))?$",
+    re.I,
+)
+_COPY_ALL_RE = re.compile(r"^copy\s+(?:all|everything)(?:\s+(?:here|on\s+(?:this|the)\s+page|in\s+(?:this|the)\s+(?:box|field)))?$", re.I)
+_COPY_SEL_RE = re.compile(r"^copy(?:\s+(?:that|this|it|selection|selected\s+text|the\s+text|the\s+selected\s+text))?$", re.I)
+
+
+def _send_chord_direct(hwnd, combo, stop):
+    keys = chord(combo)
+    mouse = Mouse(hwnd, stop, time.monotonic() + 4.0, cursor_tolerance_px=5, bind_mode="cua_keyboard")
+    events = [
+        Input(1, Payload(key=KeyboardInput(key=k, flags=f)))
+        for f, seq in ((0, keys), (2, reversed(keys)))
+        for k in seq
+    ]
+    mouse.check()
+    emit(*events)
+
+
+def _wait_clipboard_preview(seq_before, stop, *, timeout_s=0.28):
+    from app.clipboard_util import (
+        get_clipboard_sequence,
+        read_clipboard_text,
+        sanitize_clipboard_preview,
+    )
+
+    deadline = time.monotonic() + timeout_s
+    while not stop.is_set() and time.monotonic() < deadline:
+        seq_now = get_clipboard_sequence()
+        if seq_before and seq_now and seq_now != seq_before:
+            break
+        if stop.wait(0.03):
+            raise RuntimeError("Stopped.")
+    return sanitize_clipboard_preview(read_clipboard_text(max_chars=500), max_chars=96)
+
+
+def _try_clipboard_command(single, target, stop):
+    """Tier-0 reliable copy-link, copy-all, and verified copy-selection commands."""
+    from app.clipboard_util import get_clipboard_sequence
+
+    is_url_copy = bool(_COPY_URL_RE.fullmatch(single))
+    is_all_copy = bool(_COPY_ALL_RE.fullmatch(single))
+    is_sel_copy = bool(_COPY_SEL_RE.fullmatch(single))
+    if not (is_url_copy or is_all_copy or is_sel_copy):
+        return None
+    if stop.is_set():
+        raise RuntimeError("Stopped.")
+    eff_target = _refresh_external_target(target)
+    if eff_target is None:
+        return None
+    hwnd, bound = eff_target
+    exe = executable(bound)
+    if is_url_copy and exe not in BROWSERS.values():
+        # Not in a browser: let CUA find and copy the link visually.
+        return None
+    _activate_if_self(eff_target, stop)
+    if stop.is_set():
+        raise RuntimeError("Stopped.")
+    try:
+        seq_before = get_clipboard_sequence()
+        if is_url_copy:
+            _send_chord_direct(hwnd, "ctrl+l", stop)
+            if stop.wait(0.12):
+                raise RuntimeError("Stopped.")
+            _send_chord_direct(hwnd, "ctrl+c", stop)
+            preview = _wait_clipboard_preview(seq_before, stop)
+            return f"Copied link: {preview}" if preview else "Copied link to clipboard."
+        if is_all_copy:
+            _send_chord_direct(hwnd, "ctrl+a", stop)
+            if stop.wait(0.06):
+                raise RuntimeError("Stopped.")
+            _send_chord_direct(hwnd, "ctrl+c", stop)
+            preview = _wait_clipboard_preview(seq_before, stop)
+            return f"Copied: {preview}" if preview else "Copied all to clipboard."
+        _send_chord_direct(hwnd, "ctrl+c", stop)
+        preview = _wait_clipboard_preview(seq_before, stop)
+        return f"Copied: {preview}" if preview else "Copy sent once."
+    except (ValueError, RuntimeError):
+        if stop.is_set():
+            raise
+        return None
+
+
 def _run_window_command_impl(
     text,
     target,
@@ -903,6 +990,9 @@ def _run_window_command_impl(
     incognito_result = _try_incognito_command(single, target, stop)
     if incognito_result is not None:
         return incognito_result
+    clip_result = _try_clipboard_command(single, target, stop)
+    if clip_result is not None:
+        return clip_result
     # Context-aware, section-targeted & repeated scrolling (non-continuous).
     # When scroll_session is provided (CUA Panel) or for extended section/repeat phrases,
     # execute directly with spatial pane targeting and session continuity.
@@ -913,11 +1003,17 @@ def _run_window_command_impl(
     if scroll_session is not None or not scroll:
         from app.scroll_context import parse_scroll_command, resolve_scroll_target
 
-        eff_s_target = _refresh_external_target(target)
+        # Avoid foreground/process queries for unrelated requests. Recheck session
+        # continuity with the actual window before acting on a possible scroll.
+        candidate = parse_scroll_command(text, scroll_session)
+        eff_s_target = _refresh_external_target(target) if candidate else None
         s_hwnd = int(eff_s_target[0]) if eff_s_target else 0
-        s_exe = executable(eff_s_target[1]) if (eff_s_target and eff_s_target[1]) else ""
+        try:
+            s_exe = executable(eff_s_target[1]) if (eff_s_target and eff_s_target[1]) else ""
+        except psutil.Error:
+            return None
         s_title = (eff_s_target[1][1] or "") if (eff_s_target and eff_s_target[1]) else ""
-        scroll_cmd = parse_scroll_command(
+        scroll_cmd = candidate and parse_scroll_command(
             text,
             scroll_session,
             hwnd=s_hwnd,

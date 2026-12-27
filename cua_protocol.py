@@ -104,6 +104,7 @@ Rules:
 - If the current screen already satisfies the goal, emit «done» immediately. A changed screen alone does not justify another action.
 - If Hist shows UNCHANGED or Recovery warns, NEVER repeat the same click/action — switch strategy (shortcut, scroll, open, done) or emit «ask!"..."».
 - A recent input may still be pending. Use «wait!500» before retrying a dropped click. Never replay refresh, minimize or typing to test success. Ask if uncertain.
+- Copy/paste: use «key!ctrl+l>key!ctrl+c» to copy the current browser URL, «key!ctrl+a>key!ctrl+c» to copy all text, and click the target box then «key!ctrl+v» to paste. Check Clip for current clipboard text.
 - Never click send/submit/pay/delete/sign-out or enter passwords without explicit confirmation — emit «ask!"..."» instead."""
 
 # Standard llama.cpp GBNF grammar enforcing exact RIL v1 syntax (0% syntax errors).
@@ -258,6 +259,8 @@ class AgentObservation:
     last_delta: str = ""
     recovery_hint: str = ""
     memory_hints: Tuple[str, ...] = ()
+    clipboard_preview: str = ""
+    resume_context: str = ""
 
 
 @runtime_checkable
@@ -810,7 +813,7 @@ def format_observation_text(obs: AgentObservation, include_ui: bool = True) -> s
     cx, cy = obs.cursor_norm
     delta_str = f"{round(obs.delta_pct):d}"
     lines = [
-        f"Goal: {_clean_one_line(obs.goal, 240)}",
+        f"Goal: {_clean_one_line(obs.goal, 1600)}",
         (
             f"App: {_clean_one_line(obs.app_exe or 'unknown', 48)} | "
             f"{_clean_one_line(obs.window_title or 'Untitled', 90)} | "
@@ -822,12 +825,16 @@ def format_observation_text(obs: AgentObservation, include_ui: bool = True) -> s
         lines.append(f"State: {_clean_one_line(obs.window_state, 32)}")
     if obs.focused_control:
         lines.append(f"Focused: {_clean_one_line(obs.focused_control, 96)}")
+    if obs.clipboard_preview:
+        lines.append(f'Clip: "{_clean_one_line(obs.clipboard_preview, 140)}"')
     if obs.open_windows:
         wins = ", ".join(_clean_one_line(w, 48) for w in obs.open_windows[:6] if w)
         if wins:
             lines.append(f"Windows: {wins}")
     if obs.since_input_ms is not None:
         lines.append(f"Since last input: {obs.since_input_ms} ms")
+    if obs.resume_context:
+        lines.append(obs.resume_context)
     if obs.memory_hints:
         hints = [_clean_one_line(h, 120) for h in obs.memory_hints if h]
         if hints:

@@ -14,3 +14,4 @@ uiautomation==2.0.29; sys_platform == "win32"
 comtypes==1.4.13; sys_platform == "win32"
 faster-whisper==1.2.1
 moonshine-voice==0.1.6
+pypdf==7.4.2

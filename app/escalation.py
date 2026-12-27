@@ -62,8 +62,8 @@ _OPEN_ENDED_RE = re.compile(
     r"research|summari[sz]e|compare|analy[sz]e|organize|organise|"
     r"plan\s+(?:a|an|the|my)|"
     r"create\s+(?:a|an|the|my|some)(?:\s+[a-z][a-z-]*){0,3}\s+(?:report|presentation|document|plan|schedule|table|summary|outline|deck|guide)|"
-    r"write\s+(?:a|an|the|my|some)(?:\s+[a-z][a-z-]*){0,3}\s+(?:email|essay|story|letter|report|summary|blog|post|message|reply|note|paragraph|poem|article|bio|speech)|"
-    r"draft\s+(?:a|an|the|my|some)(?:\s+[a-z][a-z-]*){0,3}\s+(?:email|message|reply|letter|report|note|post|document|summary)|"
+    r"(?:properly\s+)?write\s+(?:(?:a|an|the|my|some)(?:\s+[a-z][a-z-]*){0,3}\s+)?(?:email|essay|story|letter|report|summary|blog|post|message|reply|response|answer|pitch|explanation|description|statement|note|paragraph|poem|article|bio|speech|something)|"
+    r"(?:properly\s+)?draft\s+\S+|"
     r"compose\s+(?:a|an|the|my|some)(?:\s+[a-z][a-z-]*){0,3}\s+\w+"
     r")\b",
     re.IGNORECASE,

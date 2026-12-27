@@ -5,6 +5,7 @@ from contextlib import nullcontext
 from ctypes import wintypes as w
 import inspect
 import os
+import secrets
 import sys
 import threading
 import time
@@ -27,15 +28,18 @@ from app.scroll_context import (
     ScrollSession,
     is_mic_pause_command,
     is_scroll_stop_command,
+    matches_scroll_target,
     parse_scroll_command,
     resolve_scroll_target,
 )
 from app.composition import (
     CompositionSession,
+    DEFAULT_DRAFT_MODEL,
     classify_followup,
     detect_composition_start,
     generate_composed_text,
 )
+from app.resume_context import Resume, attachment_task, configured_resume_path, draft_request
 from app import live_plan
 from app.windows_collection import capture_speech, current_target
 from app.mistral_voice import configured_key
@@ -129,10 +133,13 @@ class Panel:
     _preempt = None
     _composition = None
     _scroll_session = None
+    _last_scroll_stop_at = 0.0
     cost_tracker = None
     cost_label = None
     cost_detail = None
     _cost_listener = None
+    restart_btn = None
+    restart_drawer_btn = None
 
     def __init__(self,root,*,flags=None,trace=None,debug=False,trained=False,mode=None,show_bubble=True,cloud_escalate=None):
         enable_dpi_awareness()
@@ -200,6 +207,7 @@ class Panel:
         self.turn = None
         self.epoch = 0
         self._preempt = PreemptionController()
+        self._resume = None
         self._composition = CompositionSession()
         self._scroll_session = ScrollSession()
         self.cost_tracker = SessionCostTracker()
@@ -393,6 +401,23 @@ class Panel:
             cursor="hand2",
         )
         self.cancel.pack(side="right", padx=(0, 3))
+
+        self.restart_btn = tk.Button(
+            header,
+            text="↻",
+            command=self.restart_session,
+            bg="#162638",
+            fg="#91d5ff",
+            activebackground="#213852",
+            activeforeground=HUD_FG,
+            relief="flat",
+            bd=0,
+            padx=6,
+            pady=1,
+            font=("Segoe UI", 9, "bold"),
+            cursor="hand2",
+        )
+        self.restart_btn.pack(side="right", padx=(0, 3))
 
         # Collapsible clarification banner (hidden unless agent asks a question).
         clar_frame = self._clar_frame = tk.Frame(
@@ -605,8 +630,13 @@ class Panel:
         # Preserve exact index order: [0]=voice, [1]=mode, [2]=local_model.
         self.selectors = [voice_box, mode_box, local_box]
 
+        bubble_row = tk.Frame(drawer, bg=HUD_BG)
+        bubble_row.pack(fill="x")
+        self.resume_btn = tk.Button(bubble_row, text="Attach résumé…", command=self._toggle_resume,
+                                    bg=HUD_SURFACE, fg=HUD_FG, relief="flat", font=("Segoe UI", 8))
+        self.resume_btn.pack(side="right")
         self.bubble_option = tk.Checkbutton(
-            drawer,
+            bubble_row,
             bg=HUD_BG,
             fg=HUD_FG,
             selectcolor=HUD_SURFACE,
@@ -652,6 +682,18 @@ class Panel:
         self.clear_mem_btn = tk.Button(row, text="Clear memory", command=self.clear_memory, bg=HUD_SURFACE, fg=HUD_FG,
                                        relief="flat", padx=8, pady=3, font=("Segoe UI", 8))
         self.clear_mem_btn.pack(side="left", padx=(6, 0))
+        self.restart_drawer_btn = tk.Button(
+            row,
+            text="Restart session",
+            command=self.restart_session,
+            bg=HUD_SURFACE,
+            fg="#91d5ff",
+            relief="flat",
+            padx=8,
+            pady=3,
+            font=("Segoe UI", 8, "bold"),
+        )
+        self.restart_drawer_btn.pack(side="left", padx=(6, 0))
         self.run = tk.Button(row, text="Run on Windows", fg="white", bg=ACCENT, relief="flat",
                              padx=10, pady=3, command=self.approve, state="disabled", font=("Segoe UI", 8, "bold"))
         self.run.pack(side="left", padx=6)
@@ -1161,6 +1203,7 @@ class Panel:
 
     def _stop_continuous_scroll(self, reason="scroll_stop", *, source="voice", heard="", turn=None):
         """Immediately halt continuous scrolling while keeping the microphone listening."""
+        self._last_scroll_stop_at = time.monotonic()
         s_sess = getattr(self, "_scroll_session", None)
         if s_sess is not None:
             s_sess.stop_continuous()
@@ -1179,11 +1222,177 @@ class Panel:
         except tk.TclError:
             pass
 
+    def _read_visible_content_texts(self, hwnd, app_exe=""):
+        """Fast (~30 ms, $0) visible UIA content text reader for scroll-until and form drafting."""
+        if not hwnd:
+            return ()
+        perc = getattr(self, "_cua_perception", None) or getattr(self, "_escalated_perception", None)
+        if perc is not None and callable(getattr(perc, "visible_texts", None)):
+            try:
+                return perc.visible_texts(int(hwnd), app_exe=app_exe, budget_s=0.16)
+            except Exception:
+                pass
+        try:
+            from app.windows_direct import _get_tier0_scanner
+            scanner = _get_tier0_scanner()
+            rect = primary_monitor_rect(int(hwnd))
+            exe_low = (app_exe or "").strip().casefold()
+            is_browser = exe_low in (
+                "brave.exe", "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "vivaldi.exe"
+            )
+            return scanner.scan_visible_texts(
+                int(hwnd),
+                rect,
+                exclude_top_px=(115 if is_browser else 32),
+                budget_s=0.16,
+            )
+        except Exception:
+            return ()
+
+    def _toggle_resume(self):
+        from tkinter import filedialog, messagebox
+        if self.working:
+            self.status.config(text="Wait for the current task to finish.")
+            return
+        if self._resume is not None:
+            self._resume = None
+            self.resume_btn.config(text="Attach résumé…")
+            self.status.config(text="Résumé detached")
+            return
+        path = filedialog.askopenfilename(parent=self.root, title="Attach a résumé for this session",
+                                          filetypes=[("Résumé", "*.pdf *.docx *.txt *.md")])
+        if not path:
+            return
+        cloud = messagebox.askyesnocancel(
+            "Résumé access",
+            "Allow Mistral to receive selected résumé excerpts when you explicitly request "
+            "a résumé task this session? Choose No for local models only. "
+            "Cloud modes can also see anything visible on screen.", parent=self.root,
+        )
+        if cloud is None:
+            return
+        try:
+            self._resume = Resume.load(path, cloud=cloud)
+        except Exception:
+            self.status.config(text="Could not read résumé. Try a text PDF, DOCX or UTF-8 text.")
+            return
+        self.resume_btn.config(text="Detach résumé · " + ("cloud allowed" if cloud else "local only"))
+        self.status.config(text="Try “Fill this form using my résumé”")
+
+    def _draft_context_snippet(self, hwnd, app_exe="", window_title=""):
+        """Build compact app + visible form-question context for Mistral 5 Flash drafting."""
+        base = f"{app_exe} {window_title}".strip()
+        texts = self._read_visible_content_texts(hwnd, app_exe=app_exe)
+        if not texts:
+            return base
+        # Keep concise visible headings/questions on screen (skip tiny 1-char glyphs).
+        snippets = []
+        total_len = 0
+        for item in texts:
+            s = (item or "").strip()
+            if len(s) < 3:
+                continue
+            if total_len + len(s) > 420:
+                break
+            snippets.append(s)
+            total_len += len(s) + 3
+        if not snippets:
+            return base
+        joined = " | ".join(snippets)
+        return f"{base}\nVisible screen text: {joined}" if base else f"Visible screen text: {joined}"
+
+    def _visual_check_until_target(self, target_hwnd, until_text, stop):
+        """Low-cost Mistral 5 Nano YES/NO fallback ONLY when UIA exposes no visible text."""
+        if not until_text or stop.is_set() or not self._cloud_active():
+            return False
+        key = configured_key()
+        if not key:
+            return False
+        try:
+            import http.client
+            import json as _json
+            from app.api_cost import estimate_chat_tokens, record_chat_usage
+            from app.desktop_perception import ScreenCapturer
+            from backends.mistral_cua import API_HOST, DEFAULT_CHAT_PATH, NANO_MODEL
+
+            perc = getattr(self, "_cua_perception", None) or getattr(self, "_escalated_perception", None)
+            capturer = getattr(perc, "capturer", None) if perc is not None else None
+            owned_cap = None
+            if capturer is None:
+                owned_cap = ScreenCapturer(target_size=(640, 368), jpeg_quality=72)
+                capturer = owned_cap
+            try:
+                rect = primary_monitor_rect(int(target_hwnd or 0))
+                frame = capturer.capture(rect=rect, hwnd=int(target_hwnd or 0), update_reference=False, quality_override=70, subsampling_override=2)
+            finally:
+                if owned_cap is not None:
+                    owned_cap.close()
+            if stop.is_set() or not frame.jpeg_b64:
+                return False
+            messages = [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "image_url", "image_url": {"url": f"data:{frame.mime_type};base64,{frame.jpeg_b64}"}},
+                        {
+                            "type": "text",
+                            "text": (
+                                f'Is "{until_text}" currently visible in the main page content of this screenshot? '
+                                "Ignore browser tabs at the top. Reply ONLY YES or NO."
+                            ),
+                        },
+                    ],
+                }
+            ]
+            body = {
+                "model": NANO_MODEL,
+                "messages": messages,
+                "stream": False,
+                "max_tokens": 12,
+                "reasoning_effort": "low",
+            }
+            conn = http.client.HTTPSConnection(API_HOST, timeout=5.0)
+            try:
+                conn.request(
+                    "POST",
+                    DEFAULT_CHAT_PATH,
+                    _json.dumps(body).encode("utf-8"),
+                    {"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                raw = resp.read(32_768)
+                if resp.status != 200:
+                    return False
+                parsed = _json.loads(raw.decode("utf-8", "replace"))
+                choices = parsed.get("choices") or []
+                ans = ""
+                if choices and isinstance(choices[0], dict):
+                    msg = choices[0].get("message") or {}
+                    content = msg.get("content")
+                    ans = content if isinstance(content, str) else ""
+                fb_in, fb_out = estimate_chat_tokens(messages, output_chars=len(ans), image_size=(frame.width, frame.height))
+                record_chat_usage(
+                    NANO_MODEL,
+                    usage=parsed.get("usage") if isinstance(parsed, dict) else None,
+                    fallback_prompt_tokens=fb_in,
+                    fallback_completion_tokens=fb_out,
+                    source="scroll_until_vision",
+                )
+                return ans.strip().casefold().startswith("yes")
+            finally:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        except Exception:
+            return False
+
     def _run_continuous_scroll_loop(self, scroll_cmd, scroll_target, target, stop, pointer):
         """Smooth continuous scroll loop that reacts live to speed/direction changes and stops cleanly."""
         s_sess = getattr(self, "_scroll_session", None)
         if s_sess is None:
             s_sess = self._scroll_session = ScrollSession()
+        until_text = (getattr(scroll_cmd, "until_text", "") or "").strip()
         init_speed = 1.0
         if scroll_cmd.speed_delta > 0:
             init_speed = 1.4
@@ -1193,26 +1402,42 @@ class Panel:
             init_speed = 1.35
         elif scroll_cmd.intensity <= 0.6:
             init_speed = 0.65
+        elif until_text:
+            init_speed = 0.95
         s_sess.start_continuous(scroll_cmd.direction, speed_scale=init_speed)
         target_hwnd = int(target[0]) if (target and target[0]) else 0
+        _, init_exe, init_title = self._extract_target_identity(target)
         perc = getattr(self, "_cua_perception", None)
         probe_fn = getattr(perc, "quick_probe", None) if perc is not None else None
 
-        self.events.put((
-            "scroll_status",
-            f"Scrolling {scroll_cmd.direction} ({scroll_target.label}) · say 'stop' to halt",
-        ))
+        if until_text:
+            self.events.put((
+                "scroll_status",
+                f"Scrolling {scroll_cmd.direction} until '{until_text[:44]}' · say 'stop' to halt",
+            ))
+        else:
+            self.events.put((
+                "scroll_status",
+                f"Scrolling {scroll_cmd.direction} ({scroll_target.label}) · say 'stop' to halt",
+            ))
         deadline = time.monotonic() + 45.0
         ticks = 0
         unchanged_ticks = 0
         stop_msg = f"Stopped scrolling ({scroll_target.label})."
         try:
+            # Pre-check before first scroll when searching for a visible target.
+            if until_text and target_hwnd and not stop.is_set():
+                pre_texts = self._read_visible_content_texts(target_hwnd, app_exe=init_exe)
+                if matches_scroll_target(pre_texts, until_text) is not None:
+                    return 0, f"Found '{until_text}' on screen."
+
             while not stop.is_set() and time.monotonic() < deadline:
                 snap = s_sess.snapshot()
                 if not snap.get("continuous_active", False):
                     break
                 cur_dir = snap.get("direction", scroll_cmd.direction)
                 cur_speed = float(snap.get("speed_scale", 1.0))
+                cur_exe = snap.get("app_exe", "") or init_exe
                 if target_hwnd:
                     try:
                         fg = int(foreground() or 0)
@@ -1237,6 +1462,7 @@ class Panel:
                     intensity=1.0,
                     section=scroll_target.section,
                     chat_name=scroll_cmd.chat_name,
+                    until_text=until_text,
                 )
                 try:
                     profile = execute_scroll_burst(
@@ -1260,13 +1486,27 @@ class Panel:
                 s_sess.record_scroll(
                     direction=cur_dir,
                     hwnd=target_hwnd,
-                    app_exe=snap.get("app_exe", ""),
-                    window_title=snap.get("window_title", ""),
+                    app_exe=cur_exe,
+                    window_title=snap.get("window_title", "") or init_title,
                     section=scroll_target.section,
                     chat_name=scroll_cmd.chat_name,
                     fx=scroll_target.fx,
                     fy=scroll_target.fy,
                 )
+
+                # Scroll-until-visible check: fast $0 local UIA scan first, low-cost vision fallback only if UIA empty.
+                if until_text and target_hwnd and not stop.is_set():
+                    if stop.wait(0.14):
+                        break
+                    vis_texts = self._read_visible_content_texts(target_hwnd, app_exe=cur_exe)
+                    if vis_texts:
+                        if matches_scroll_target(vis_texts, until_text) is not None:
+                            stop_msg = f"Found '{until_text}' · stopped scrolling."
+                            break
+                    elif ticks % 3 == 0:
+                        if self._visual_check_until_target(target_hwnd, until_text, stop):
+                            stop_msg = f"Found '{until_text}' · stopped scrolling."
+                            break
 
                 # Lightweight end-of-page detection (auto-stops cleanly at bottom/top).
                 if before_thumb is not None and callable(probe_fn) and not stop.is_set():
@@ -1279,14 +1519,18 @@ class Panel:
                             if pct < 0.15:
                                 unchanged_ticks += 1
                                 if unchanged_ticks >= 4:
-                                    stop_msg = f"Reached end of {scroll_target.label}."
+                                    stop_msg = (
+                                        f"Reached end of {scroll_target.label} without seeing '{until_text}'."
+                                        if until_text
+                                        else f"Reached end of {scroll_target.label}."
+                                    )
                                     break
                             else:
                                 unchanged_ticks = 0
                     except Exception:
                         pass
 
-                base_delay = 1.15 if getattr(profile, "mode", "wheel") == "key" else 0.26
+                base_delay = 1.15 if getattr(profile, "mode", "wheel") == "key" else (0.20 if until_text else 0.26)
                 wait_s = max(0.08, min(0.75, base_delay / max(0.4, cur_speed)))
                 if stop.wait(wait_s):
                     break
@@ -1898,7 +2142,7 @@ class Panel:
                         window_title=obs.window_title,
                     )
             warm_v = getattr(self, "_warm_voice", None)
-            if warm_v is not None and obs is not None:
+            if warm_v is not None and obs is not None and not getattr(obs, "resume_context", ""):
                 ui_labels = [n.name for n in getattr(obs, "nodes", ()) if getattr(n, "name", "")]
                 self._push_voice_context(warm_v, obs.app_exe, obs.window_title, ui_labels)
 
@@ -2060,7 +2304,7 @@ class Panel:
                         window_title=obs.window_title,
                     )
             warm_v = getattr(self, "_warm_voice", None)
-            if warm_v is not None and obs is not None:
+            if warm_v is not None and obs is not None and not getattr(obs, "resume_context", ""):
                 ui_labels = [n.name for n in getattr(obs, "nodes", ()) if getattr(n, "name", "")]
                 self._push_voice_context(warm_v, obs.app_exe, obs.window_title, ui_labels)
         use_mem = self._memory_active()
@@ -2079,7 +2323,7 @@ class Panel:
                 runner_kwargs["clarify_on_stuck"] = True
             if mode in (MODE_MISTRAL, MODE_DESKFORGE) and ("enable_done_gate" in sig.parameters or has_var_kw):
                 runner_kwargs["enable_done_gate"] = True
-            if mode == MODE_MISTRAL and ("adaptive_quality" in sig.parameters or has_var_kw):
+            if mode in (MODE_MISTRAL, MODE_DESKFORGE) and ("adaptive_quality" in sig.parameters or has_var_kw):
                 runner_kwargs["adaptive_quality"] = True
             if pointer is not None and ("on_status" in sig.parameters or has_var_kw):
                 runner_kwargs["on_status"] = lambda msg: self.events.put(("cursor_status", msg))
@@ -2401,8 +2645,24 @@ class Panel:
             if s_sess is not None and s_sess.continuous_active and not is_mic_pause_command(raw_ep):
                 self._stop_continuous_scroll("scroll_stop", source="voice", heard=raw_ep)
                 return
-            if self.working and self._cua_mode() is True and raw_ep and not is_mic_pause_command(raw_ep):
-                self._handle_preempt_input(raw_ep, source="voice")
+            if self._cua_mode() is True:
+                if is_mic_pause_command(raw_ep):
+                    self.abort()
+                    return
+                if self.working:
+                    self._handle_preempt_input(raw_ep or "stop", source="voice")
+                    return
+                # Idle in CUA mode: bare "stop" (including trailing final/barge-in right after
+                # partial already stopped scrolling) MUST NOT shut off the microphone!
+                if (time.monotonic() - getattr(self, "_last_scroll_stop_at", 0.0)) < 4.0:
+                    return
+                if is_stop_only_command(raw_ep) or is_scroll_stop_command(raw_ep):
+                    self._clear_clarification()
+                    self.pending.clear()
+                    try:
+                        self.status.config(text="Stopped · Listening", fg=HUD_MUTED)
+                    except tk.TclError:
+                        pass
                 return
             self.abort()
             return
@@ -2479,65 +2739,84 @@ class Panel:
             return
         raw_heard = text
         s_sess = getattr(self, "_scroll_session", None)
-        if self.working and self._cua_mode() is True and s_sess is not None and s_sess.continuous_active:
-            if getattr(self, "activity", None):
-                self.log("Command", raw_heard, turn)
+        if self._cua_mode() is True:
             if is_mic_pause_command(raw_heard):
+                if getattr(self, "activity", None):
+                    self.log("Command", raw_heard, turn)
                 self.abort()
                 return
-            if is_scroll_stop_command(raw_heard):
-                self._stop_continuous_scroll("scroll_stop", source="voice", heard=raw_heard, turn=turn)
-                return
-            live_cmd = parse_scroll_command(raw_heard, s_sess)
-            if live_cmd is not None and live_cmd.live_adjust:
-                new_dir, new_spd = s_sess.adjust_continuous(
-                    direction=live_cmd.direction,
-                    speed_delta=live_cmd.speed_delta,
-                )
-                self.log("Route", f"Scroll adjusted -> {new_dir} ({new_spd:.2f}x)", turn)
-                try:
-                    self.status.config(
-                        text=f"Scrolling {new_dir} ({new_spd:.1f}x) · say 'stop' to halt",
-                        fg=HUD_MINT,
+            if self.working and s_sess is not None and s_sess.continuous_active:
+                if getattr(self, "activity", None):
+                    self.log("Command", raw_heard, turn)
+                if is_scroll_stop_command(raw_heard):
+                    self._stop_continuous_scroll("scroll_stop", source="voice", heard=raw_heard, turn=turn)
+                    return
+                live_cmd = parse_scroll_command(raw_heard, s_sess)
+                if live_cmd is not None and live_cmd.live_adjust:
+                    new_dir, new_spd = s_sess.adjust_continuous(
+                        direction=live_cmd.direction,
+                        speed_delta=live_cmd.speed_delta,
                     )
+                    self.log("Route", f"Scroll adjusted -> {new_dir} ({new_spd:.2f}x)", turn)
+                    try:
+                        self.status.config(
+                            text=f"Scrolling {new_dir} ({new_spd:.1f}x) · say 'stop' to halt",
+                            fg=HUD_MINT,
+                        )
+                    except tk.TclError:
+                        pass
+                    return
+                self._handle_preempt_input(
+                    raw_heard.strip(),
+                    source="voice",
+                    target=target,
+                    end=end,
+                    speech=speech,
+                    turn=turn,
+                )
+                return
+            if self.working:
+                clean_voice = raw_heard.strip()
+                parsed_live = command(raw_heard)
+                if parsed_live.startswith("replace: "):
+                    clean_voice = parsed_live.removeprefix("replace: ").strip()
+                    if self._memory_active() and clean_voice:
+                        consolidator = getattr(self, "_memory_consolidator", None)
+                        if consolidator is not None:
+                            try:
+                                consolidator.record_correction(
+                                    new_value=clean_voice,
+                                    turn_id=getattr(turn, "id", "") or "",
+                                )
+                            except Exception:
+                                pass
+                if getattr(self, "activity", None):
+                    self.log("Command", clean_voice, turn)
+                self._handle_preempt_input(
+                    clean_voice,
+                    source="voice",
+                    target=target,
+                    end=end,
+                    speech=speech,
+                    turn=turn,
+                )
+                return
+            # Idle in CUA mode: trailing stop-word transcript right after partial stopped
+            # continuous scrolling OR standalone "stop" MUST keep microphone listening!
+            if (time.monotonic() - getattr(self, "_last_scroll_stop_at", 0.0)) < 4.0 and is_scroll_stop_command(raw_heard):
+                if getattr(self, "activity", None):
+                    self.log("Ignored", f"Scroll already stopped ({raw_heard})", turn)
+                return
+            if is_stop_only_command(raw_heard):
+                if getattr(self, "activity", None):
+                    self.log("Command", raw_heard, turn)
+                self._clear_clarification()
+                self.pending.clear()
+                try:
+                    self.status.config(text="Stopped · Listening", fg=HUD_MUTED)
                 except tk.TclError:
                     pass
                 return
-            self._handle_preempt_input(
-                raw_heard.strip(),
-                source="voice",
-                target=target,
-                end=end,
-                speech=speech,
-                turn=turn,
-            )
-            return
-        if self.working and self._cua_mode() is True and not is_mic_pause_command(raw_heard):
-            clean_voice = raw_heard.strip()
-            parsed_live = command(raw_heard)
-            if parsed_live.startswith("replace: "):
-                clean_voice = parsed_live.removeprefix("replace: ").strip()
-                if self._memory_active() and clean_voice:
-                    consolidator = getattr(self, "_memory_consolidator", None)
-                    if consolidator is not None:
-                        try:
-                            consolidator.record_correction(
-                                new_value=clean_voice,
-                                turn_id=getattr(turn, "id", "") or "",
-                            )
-                        except Exception:
-                            pass
-            if getattr(self, "activity", None):
-                self.log("Command", clean_voice, turn)
-            self._handle_preempt_input(
-                clean_voice,
-                source="voice",
-                target=target,
-                end=end,
-                speech=speech,
-                turn=turn,
-            )
-            return
         parsed = command(text)
         if parsed in ("pause","never mind") or parsed.startswith("replace: "):
             text = parsed
@@ -2794,9 +3073,37 @@ class Panel:
         use_som,
         allow_escalation=True,
         goal_override=None,
+        force_escalate=False,
     ):
         """Run CUA with proactive cloud escalation and one-shot reactive stuck fallback."""
         _hwnd, app_exe, window_title = self._extract_target_identity(target)
+        if attachment_task(text, getattr(self, "_resume", None)):
+            from app.cua_loop import RunResult
+            resume = getattr(self, "_resume", None)
+            if not resume:
+                return RunResult("ask", text, 0, (), "Attach a résumé in the options drawer first.")
+            if (mode == MODE_MISTRAL or draft_request(text)) and not resume.cloud:
+                return RunResult("ask", text, 0, (), "Résumé is local only. Cloud drafting and Mistral forms need résumé access.")
+            if draft_request(text):
+                context = self._draft_context_snippet(_hwnd, app_exe, window_title) if _hwnd and "question" in text.casefold() else ""
+                self.log("Route", "Résumé draft via mistral-large-4", turn)
+                draft, meta = generate_composed_text(
+                    text, kind="document", app_context=context, api_key=configured_key(),
+                    resume_data=resume.draft_data(text + " " + context), stop=stop,
+                    register_abort=getattr(token, "register_abort", None), timeout_s=45,
+                )
+                if stop.is_set():
+                    return RunResult("stopped", text, 0, (), "Cancelled.")
+                if not meta.get("used_cloud") or not draft:
+                    return RunResult("error", text, 0, (), "Mistral Large drafting unavailable. No text entered.")
+                return RunResult("draft", text, 0, (), draft)
+            if not _hwnd:
+                return RunResult("ask", text, 0, (), "Focus the form window first.")
+            # Never escalate a local résumé turn or use the unconstrained prose delivery path.
+            runner = self._ensure_cua_runner(mode, stop, pointer)
+            self._active_cua_runner = runner
+            return runner.run(text, stop=stop, trace=self.trace, turn=turn, turn_id_override=turn_id,
+                              include_ui=True, som=use_som, resume=resume, resume_hwnd=_hwnd)
         cloud_on = self._cloud_active()
         has_key = bool(configured_key())
         decision = None
@@ -2809,6 +3116,17 @@ class Panel:
                 app_exe=app_exe,
                 window_title=window_title,
             )
+            if force_escalate and cloud_on and has_key and (decision is None or not decision.should_escalate):
+                from app.escalation import EscalationDecision
+                decision = EscalationDecision(
+                    should_escalate=True,
+                    category="draft_delivery",
+                    strategy="cloud_cua",
+                    reason="Delivering drafted prose via Mistral 5 Flash",
+                    target_model=DEFAULT_DRAFT_MODEL,
+                    reasoning_effort="low",
+                    max_steps=15,
+                )
 
         def _speak_if_requested(dec, res):
             if dec is not None and getattr(dec, "speak_summary", False) and getattr(res, "status", "") == "done":
@@ -2870,6 +3188,7 @@ class Panel:
             and has_key
             and not stop.is_set()
             and getattr(result, "status", "") in ("stuck", "error")
+            and getattr(result, "message", "") != "Clicked once. No visible change confirmed."
         ):
             receipts = getattr(result, "receipts", ()) or ()
             step_summaries = [
@@ -2994,6 +3313,16 @@ class Panel:
             mode = self.mode_name.get()
             typed = is_typed
             pointer = (lambda kind,data:self.events.put(("cursor",(kind,data)))) if self.independent.get() else None
+            resume_task = attachment_task(text, getattr(self, "_resume", None))
+            if (resume_task and self._resume and not self._resume.cloud
+                    and (mode == MODE_MISTRAL or draft_request(text))):
+                from tkinter import messagebox
+                from dataclasses import replace
+                if messagebox.askyesno("Résumé access",
+                        "Allow Mistral to use résumé excerpts for form and draft requests this session? "
+                        "Mistral GUI tasks also include screenshots.", parent=self.root):
+                    self._resume = replace(self._resume, cloud=True)
+                    self.resume_btn.config(text="Detach résumé · cloud allowed")
             use_ui = (mode != MODE_DESKFORGE)
             som_var = getattr(self, "som", None)
             use_som = bool(som_var.get()) if (som_var is not None and use_ui) else False
@@ -3013,7 +3342,7 @@ class Panel:
                             s_sess = self._scroll_session = ScrollSession()
                         comp_cur = getattr(self, "_composition", None)
                         comp_is_active = bool(comp_cur is not None and comp_cur.active and not comp_cur.is_expired())
-                        if not confirmed_send_draft:
+                        if not confirmed_send_draft and not resume_task:
                             st_hwnd, st_exe, st_title = self._extract_target_identity(target)
                             # During active dictation, only explicit "scroll ..." / "keep scrolling" escapes.
                             scroll_cmd = parse_scroll_command(
@@ -3062,7 +3391,7 @@ class Panel:
 
                         # 1) Fast deterministic Tier 0 window shortcuts (includes section-targeted & repeated scroll).
                         message = None
-                        if scroll_event is None and not confirmed_send_draft:
+                        if scroll_event is None and not confirmed_send_draft and not resume_task:
                             tier0_scanner = getattr(getattr(self, "_cua_perception", None), "scanner", None)
                             try:
                                 rw_sig = inspect.signature(run_window_command)
@@ -3092,7 +3421,7 @@ class Panel:
                         else:
                             # 2) Multi-turn composition / dictation continuity & single-request API drafting.
                             comp_event = None
-                            if not confirmed_send_draft:
+                            if not confirmed_send_draft and not resume_task:
                                 comp = getattr(self, "_composition", None)
                                 if comp is None:
                                     comp = self._composition = CompositionSession()
@@ -3207,11 +3536,13 @@ class Panel:
                                             )
                                         comp_event = ("cua_done", res)
                                     elif act == "rewrite_or_edit":
+                                        draft_ctx = self._draft_context_snippet(t_hwnd, t_exe, t_title)
+                                        self.log("Route", f"Drafting edit with {DEFAULT_DRAFT_MODEL}", turn)
                                         generated, meta = generate_composed_text(
                                             followup.instruction or text,
                                             kind=comp.kind,
                                             existing_text=comp.text,
-                                            app_context=f"{t_exe} {t_title}".strip(),
+                                            app_context=draft_ctx,
                                             api_key=configured_key(),
                                             cloud_enabled=self._cloud_active(),
                                             stop=token.event,
@@ -3236,6 +3567,7 @@ class Panel:
                                                                 turn_id=turn_id, epoch=epoch, elapsed_ms=(time.monotonic()-started)*1000)
                                             else:
                                                 cua_goal = (
+                                                    f"User request: {text}\n"
                                                     f"Focus the compose or text area, replace any existing draft with this exact text, "
                                                     f"and do NOT send or submit:\n{text_to_write}"
                                                 )
@@ -3252,10 +3584,15 @@ class Panel:
                                                     use_som=use_som,
                                                     allow_escalation=True,
                                                     goal_override=cua_goal,
+                                                    force_escalate=True,
                                                 )
                                         comp_event = ("cua_done", res)
                                 else:
                                     intent = detect_composition_start(text, app_exe=t_exe, window_title=t_title)
+                                    # Without a destination, a generic reply needs visual grounding
+                                    # before drafting. Avoid a speculative network round-trip.
+                                    if not t_hwnd and text.casefold().startswith("reply that "):
+                                        intent = None
                                     if intent is not None:
                                         can_type_direct_on_start = (
                                             not intent.target_hint
@@ -3269,10 +3606,12 @@ class Panel:
                                         )
                                         self._sync_dictation_mode()
                                         if intent.needs_high_intelligence:
+                                            draft_ctx = self._draft_context_snippet(t_hwnd, t_exe, t_title)
+                                            self.log("Route", f"Drafting with {DEFAULT_DRAFT_MODEL}", turn)
                                             generated, meta = generate_composed_text(
                                                 intent.instruction or text,
                                                 kind=intent.kind,
-                                                app_context=f"{t_exe} {t_title}".strip(),
+                                                app_context=draft_ctx,
                                                 api_key=configured_key(),
                                                 cloud_enabled=self._cloud_active(),
                                                 stop=token.event,
@@ -3299,7 +3638,8 @@ class Panel:
                                                                     turn_id=turn_id, epoch=epoch, elapsed_ms=(time.monotonic()-started)*1000)
                                                 else:
                                                     cua_goal = (
-                                                        f"Focus the compose or text area and type this exact text "
+                                                        f"User request: {text}\n"
+                                                        f"Focus the matching compose or text area and type this exact text "
                                                         f"without sending or submitting:\n{text_to_write}"
                                                     )
                                                     res = self._run_cua_with_escalation(
@@ -3315,6 +3655,7 @@ class Panel:
                                                         use_som=use_som,
                                                         allow_escalation=True,
                                                         goal_override=cua_goal,
+                                                        force_escalate=True,
                                                     )
                                                 comp_event = ("cua_done", res)
                                         elif intent.literal_text:
@@ -3353,7 +3694,7 @@ class Panel:
                             if comp_event is not None:
                                 event = comp_event
                             else:
-                                clarification = None if confirmed_send_draft else self._assess_clarification(text, target)
+                                clarification = None if (confirmed_send_draft or resume_task) else self._assess_clarification(text, target)
                                 if clarification is not None:
                                     result = RunResult("ask", text, 0, (), clarification.question, turn_id=turn_id, epoch=epoch,
                                                        elapsed_ms=(time.monotonic()-started)*1000)
@@ -3515,6 +3856,127 @@ class Panel:
         self.working = True
         self.executor.start()
 
+    def restart_session(self):
+        """Reset API cost to $0.0000 and start every in-memory session state from a clean slate."""
+        if self.killed.is_set() or getattr(self, "closing", False):
+            return
+        # 1. Cancel any active execution / scroll / CUA call cleanly (without toggling mic).
+        old_epoch = 0
+        ctrl = getattr(self, "_preempt", None)
+        if ctrl is not None:
+            old_epoch = int(ctrl.current_epoch or 0)
+            ctrl.cancel_only("session_restart")
+        fresh_ctrl = PreemptionController()
+        # Keep epochs monotonically increasing so late events from pre-restart workers never collide.
+        fresh_ctrl._epoch = old_epoch + 1
+        self._preempt = fresh_ctrl
+        self.stop.set()
+        self._cancel_cua()
+        self._resume = None
+        self.resume_btn.config(text="Attach résumé…")
+        self.stop = threading.Event()
+        self.working = False
+
+        # 2. Drain stale non-audio events so pre-restart cost/steps never bleed into the new slate.
+        kept_events = []
+        while True:
+            try:
+                ev = self.events.get_nowait()
+            except queue.Empty:
+                break
+            if ev and ev[0] in ("audio", "voice_key", "restore_operator"):
+                kept_events.append(ev)
+        for ev in kept_events:
+            self.events.put(ev)
+
+        # 3. Reset session API cost counter to $0.0000 everywhere.
+        tracker = getattr(self, "cost_tracker", None)
+        if tracker is None:
+            tracker = self.cost_tracker = SessionCostTracker()
+            if self._cost_listener is None:
+                self._cost_listener = lambda snap: self.events.put(("cost_update", snap))
+            tracker.add_listener(self._cost_listener)
+        set_cost_tracker(tracker)
+        snap = tracker.reset()
+        self._refresh_cost_display(snap)
+
+        # 4. Rotate CUA backend prompt-cache session IDs & reset perception delta/ID caches
+        #    while keeping loaded connections/models warm for instant demo recording.
+        for backend in (getattr(self, "_cua_backend", None), getattr(self, "_escalated_backend", None)):
+            if backend is not None:
+                if hasattr(backend, "session_id"):
+                    try:
+                        backend.session_id = "skydive-cua-" + secrets.token_hex(8)
+                    except Exception:
+                        pass
+                if hasattr(backend, "last_stats") and isinstance(backend.last_stats, dict):
+                    backend.last_stats.clear()
+        for perc in (getattr(self, "_cua_perception", None), getattr(self, "_escalated_perception", None)):
+            if perc is not None and callable(getattr(perc, "reset", None)):
+                try:
+                    perc.reset()
+                except Exception:
+                    pass
+
+        # 5. Clear all conversation, composition, scroll, clarification, risky, and turn state.
+        self._clear_clarification()
+        self._approved_risky_once = False
+        self._last_risky_reason = ""
+        self._last_risky_action = None
+        comp = getattr(self, "_composition", None)
+        if comp is not None:
+            comp.clear()
+        self._sync_dictation_mode()
+        s_sess = getattr(self, "_scroll_session", None)
+        if s_sess is not None:
+            s_sess.clear()
+        self._last_scroll_stop_at = 0.0
+        self._last_ctx_push = (0.0, "", ())
+        self.session = Session()
+        self.utterances = Utterances()
+        self.pending.clear()
+        self.recent = None
+        self.retry_focus = None
+        self.inverse = None
+        self.last_window = None
+        self.target = None
+        self.ignore_before = 0.0
+        self.speech_deadline = None
+        self.approved_targets = {}
+        turn_lock = getattr(self, "_turn_lock", None)
+        if turn_lock is not None:
+            with turn_lock:
+                self._turn_counter = 0
+        else:
+            self._turn_counter = 0
+        self.turn = None
+        self.epoch = 0
+
+        # 6. Reset UI widgets and optional debug activity window.
+        self.clear()
+        self._clear_request_text(reset_undo=True)
+        self.pointer.hide()
+        self.controls(False)
+        act = getattr(self, "activity", None)
+        if act is not None:
+            try:
+                act.clear()
+                act.workflow.config(text="")
+                act.set_cost(snap.breakdown_text())
+            except Exception:
+                pass
+        try:
+            self.last.config(text="Clean slate · API $0.0000")
+            if self.hands_free:
+                self.root.title("AakashDive   /   Listening")
+                self.status.config(text="Session restarted · API $0.0000 · Listening", fg=HUD_MINT)
+            else:
+                self.root.title("AakashDive")
+                self.status.config(text="Session restarted · API $0.0000 · Ready", fg=HUD_MINT)
+        except tk.TclError:
+            pass
+        self.log("Result", "Session restarted · clean slate ($0.0000)")
+
     def abort(self):
         self._clear_clarification()
         self._approved_risky_once = False
@@ -3646,7 +4108,8 @@ class Panel:
                 else:
                     step_num, receipt = data
                     obs = None
-                raw_action = getattr(receipt.action, "raw", "")
+                private = bool(getattr(obs, "resume_context", ""))
+                raw_action = receipt.action.op if private else getattr(receipt.action, "raw", "")
                 if not raw_action and receipt.action.op in ("click", "double", "triple", "right", "middle"):
                     if receipt.action.target_id is not None or (receipt.action.x is not None and receipt.action.y is not None):
                         raw_action = format_ril_subaction(receipt.action)
@@ -3656,7 +4119,7 @@ class Panel:
                 else:
                     action_label = raw_action
                 detail_parts = []
-                if getattr(receipt, "detail", ""):
+                if not private and getattr(receipt, "detail", ""):
                     detail_parts.append(receipt.detail)
                 elif getattr(receipt, "pixel_delta", 0.0):
                     detail_parts.append(f"px={receipt.pixel_delta:.1f}%")
@@ -3729,6 +4192,15 @@ class Panel:
                 self._set_clarification(clarification)
                 if self._tts is not None and clarification.question:
                     self._tts.speak(clarification.question[:180])
+            elif kind=="cua_done" and data.status == "draft":
+                self.pointer.hide()
+                self.clear()
+                win = tk.Toplevel(self.root)
+                win.title("Résumé draft · Mistral Large 4")
+                box = tk.Text(win, wrap="word", padx=16, pady=16, font=("Segoe UI", 11), width=70, height=22)
+                box.pack(fill="both", expand=True)
+                box.insert("1.0", data.message)
+                self.status.config(text="Draft ready for review · nothing sent")
             elif kind=="cua_done":
                 result = data
                 summary = f"{result.status} ({result.steps} steps, {result.elapsed_ms:.0f} ms) · {result.message}"
@@ -3893,6 +4365,14 @@ if __name__=="__main__":
             show_bubble=show_bubble,
             cloud_escalate=cloud_escalate,
         )
+        try:
+            resume_path = configured_resume_path(sys.argv)
+            if resume_path:
+                cloud_access = "--resume-cloud" in sys.argv
+                panel._resume = Resume.load(resume_path, cloud=cloud_access)
+                panel.resume_btn.config(text="Detach résumé · " + ("cloud allowed" if cloud_access else "local only"))
+        except Exception:
+            panel.status.config(text="Could not load configured résumé. Attach a readable file.")
     except RuntimeError as exc:
         from tkinter import messagebox
         messagebox.showerror("AakashDive unavailable", f"Cannot reserve Ctrl+E and F8. {exc}")

@@ -39,8 +39,11 @@ from cua_protocol import (
     UiNode,
     format_ril,
     format_ril_subaction,
+    is_risky_action,
     norm_to_screen,
 )
+from app.resume_context import next_field, page_request
+from app.clipboard_util import read_clipboard_text, sanitize_clipboard_preview
 
 DEFAULT_MAX_STEPS = 15
 DEFAULT_MAX_HISTORY = 8
@@ -64,6 +67,10 @@ _TEXT_ENTRY_GOAL_RE = re.compile(
     re.IGNORECASE,
 )
 _DRAW_GOAL_RE = re.compile(r"\b(?:draw|paint|sketch|line|stroke)\b", re.IGNORECASE)
+_CLIPBOARD_GOAL_RE = re.compile(
+    r"\b(?:copy|copied|paste|pasted|clipboard|link|url|linkedin|github|portfolio|profile|address|fill)\b",
+    re.IGNORECASE,
+)
 _NAV_STOPWORDS = frozenset({
     "the", "a", "an", "to", "of", "on", "in", "at", "for", "from", "my", "this", "that",
     "open", "go", "goto", "switch", "navigate", "show", "select", "view", "visit", "please",
@@ -80,6 +87,23 @@ def _single_click_request(goal: str) -> bool:
         r"\b(?:then|twice|repeatedly|until|times|each|both|afterwards)\b|"
         r"\band\s+(?:click|type|press|open|select|enter|scroll|search|play|drag|send)\b|[;]",
         text))
+
+
+def _direct_click(obs: AgentObservation) -> Optional[AgentAction]:
+    """Exact, unique visible label only. Dispatch through the normal actuator."""
+    label = re.sub(r"^(?:please[, ]+)?click\s+(?:on\s+)?", "", obs.goal.strip(), flags=re.I)
+    label = " ".join(label.rstrip(".!?").strip(' "').casefold().split())
+    matches = [n for n in obs.nodes if " ".join(n.name.casefold().split()) == label]
+    if len(matches) != 1 or not label:
+        return None
+    node = matches[0]
+    x1, y1, x2, y2 = node.box
+    if (node.role not in ("button", "tab", "menu", "radio", "checkbox")
+            or set(node.states) & {"disabled", "password", "offscreen"}
+            or not (0 <= x1 < x2 <= 1000 and 0 <= y1 < y2 <= 1000)):
+        return None
+    action = AgentAction("click", target_id=node.id)
+    return None if is_risky_action(action, obs) else action
 
 
 def _is_refresh_goal(goal: str) -> bool:
@@ -937,6 +961,8 @@ class CuaRunner:
         timeout_s: float = 90.0,
         max_steps: Optional[int] = None,
         turn_id_override: Optional[str] = None,
+        resume=None,
+        resume_hwnd: int = 0,
     ) -> RunResult:
         """Execute `goal` in a closed loop until done, ask, blocked, stuck, stopped, or max_steps."""
         started = time.monotonic()
@@ -964,8 +990,15 @@ class CuaRunner:
         steps_taken = 0
         consecutive_waits = 0
         last_input_at: Optional[float] = None
+        resume_target = None
+        fill_page = bool(resume and page_request(goal))
+        pending_field = None
         single_click = _single_click_request(goal)
+        if resume or (single_click and self.adaptive_quality):
+            include_ui = True
         refresh_goal = _is_refresh_goal(goal)
+        goal_uses_clipboard = bool(_CLIPBOARD_GOAL_RE.search(goal or ""))
+        copied_in_turn = False
         executed_ops: set[str] = set()
         drag_count = 0
         had_meaningful_change = False
@@ -999,7 +1032,7 @@ class CuaRunner:
             with self._lock:
                 if self._active_stop is stop_ev:
                     self._active_stop = None
-            if self.memory_consolidator is not None and status in ("done", "stuck", "blocked"):
+            if not resume and self.memory_consolidator is not None and status in ("done", "stuck", "blocked"):
                 try:
                     self.memory_consolidator.record_cua_outcome(
                         goal=goal,
@@ -1012,6 +1045,8 @@ class CuaRunner:
                     )
                 except Exception:
                     pass
+            if resume and status in ("error", "stuck"):
+                message = "Could not verify the next form action. Review the fields before continuing."
             return RunResult(
                 status=status,
                 goal=goal,
@@ -1099,7 +1134,7 @@ class CuaRunner:
                     pass
 
             # Zero-GPU persistent memory retrieval (once per goal + refresh on app change).
-            if self.memory_retriever is not None and (step == 1 or obs.app_exe != last_mem_app):
+            if not resume and self.memory_retriever is not None and (step == 1 or obs.app_exe != last_mem_app):
                 try:
                     ui_labels = tuple(n.name for n in obs.nodes if n.name)[:16]
                     mem_res = self.memory_retriever.retrieve(
@@ -1134,6 +1169,43 @@ class CuaRunner:
                 updates["recovery_hint"] = detector.recovery_hint
             if memory_hints and not obs.memory_hints:
                 updates["memory_hints"] = memory_hints
+            if resume:
+                target = (obs.app_exe, obs.window_title, obs.target_tag)
+                if resume_target is None:
+                    resume_target = target
+                if not resume_hwnd or obs.hwnd != resume_hwnd or target != resume_target:
+                    return finish("ask", "Focus the original form window and try again.")
+                if fill_page:
+                    if pending_field:
+                        previous, value = pending_field
+                        if not any(n.id == previous.id and n.name == previous.name and n.value in (value, value[:32]) for n in obs.nodes):
+                            return finish("ask", "The previous field could not be verified. Please review it.")
+                        pending_field = None
+                    field = next_field(obs)
+                    if field is None:
+                        if not any(r.action.op == "type" for r in all_receipts):
+                            return finish("ask", "No supported blank fields detected. Check the form.")
+                        return finish("done", "Supported fields filled. Review this page before continuing.")
+                    if "focused" in field.states:
+                        updates["goal"] = f"Type only the {field.name} value from my resume in the already focused field."
+                        updates["history"] = ()
+                        exact = resume.exact_value(field.name)
+                        # Organization boundaries in flattened PDF text can be ambiguous.
+                        # Require visual model agreement before entering those names.
+                        confirm_name = bool(exact and re.search(r"\b(university|college|employer)\b", field.name, re.I))
+                updates["resume_context"] = resume.context(obs)
+            if not resume and (goal_uses_clipboard or copied_in_turn) and not obs.clipboard_preview:
+                try:
+                    is_pwd = "password" in (obs.focused_control or "").lower()
+                    clip_prev = sanitize_clipboard_preview(
+                        read_clipboard_text(max_chars=400),
+                        max_chars=140,
+                        redact=is_pwd,
+                    )
+                    if clip_prev:
+                        updates["clipboard_preview"] = clip_prev
+                except Exception:
+                    pass
             if updates:
                 obs = replace(obs, **updates)
 
@@ -1141,6 +1213,7 @@ class CuaRunner:
             chain_nodes: List[Optional[UiNode]] = []
             chain_obs_log: List[AgentObservation] = []
             last_chain_op = ""
+            last_chain_keys = ""
             step_before_state = None
             if hasattr(self.actuator, "_read_light_state"):
                 try:
@@ -1149,21 +1222,39 @@ class CuaRunner:
                     step_before_state = None
 
             def dispatch(action: AgentAction, settle: bool) -> StepReceipt:
-                nonlocal last_input_at, chain_obs, last_chain_op
+                nonlocal last_input_at, chain_obs, last_chain_op, last_chain_keys, copied_in_turn
                 if stop_ev.is_set():
                     return StepReceipt(action, "stopped", detail="Cancelled before actuation")
                 if single_click and action.op in ("double", "triple"):
                     return StepReceipt(action, "blocked", detail="Only one click was requested.")
-                # Inter-step micro-settle in chains (click/open -> type/key) so focus shifts complete (Bug E7).
+                # Inter-step micro-settle in chains (click/open -> type/key, or ctrl+l/ctrl+a -> ctrl+c/ctrl+v).
                 allow_focus_tx = False
                 if last_chain_op in ("click", "double", "open", "url") and action.op in ("type", "key"):
-                    stop_ev.wait(0.045)
+                    stop_ev.wait(0.055)
                     if stop_ev.is_set():
                         return StepReceipt(action, "stopped", detail="Cancelled before actuation")
                     chain_obs = self._refresh_hwnd(chain_obs)
                     allow_focus_tx = True
+                elif (
+                    last_chain_op == "key"
+                    and action.op == "key"
+                    and _normalize_key_parts(last_chain_keys) in (("ctrl", "l"), ("a", "ctrl"))
+                    and _normalize_key_parts(action.keys) in (("c", "ctrl"), ("ctrl", "x"), ("ctrl", "v"))
+                ):
+                    # Let the browser/editor finish selecting the address bar or text before copying/pasting.
+                    stop_ev.wait(0.10)
+                    if stop_ev.is_set():
+                        return StepReceipt(action, "stopped", detail="Cancelled before actuation")
+                    allow_focus_tx = True
                 node = _find_target_node(action, chain_obs)
 
+                if resume:
+                    reason = resume.block_reason(action, chain_obs, node)
+                    if not reason and action.op in ("click", "type"):
+                        if not self.perception.form_target_current(chain_obs, node if action.op == "click" else None):
+                            reason = "The form or field changed. Focus the intended field and try again."
+                    if reason:
+                        return StepReceipt(action, "blocked", detail=reason)
                 if action.op not in ("wait", "move", "ask", "done"):
                     hard_block = detector.check_hard_block(action, chain_obs, node)
                     if hard_block is not None:
@@ -1191,6 +1282,9 @@ class CuaRunner:
                 if action.op not in ("wait", "move", "ask", "done"):
                     last_input_at = time.monotonic()
                     last_chain_op = action.op
+                    last_chain_keys = action.keys if action.op == "key" else ""
+                    if action.op == "key" and _normalize_key_parts(action.keys) in (("c", "ctrl"), ("ctrl", "x")):
+                        copied_in_turn = True
                     chain_obs = self._refresh_hwnd(chain_obs)
                 return receipt
 
@@ -1229,11 +1323,31 @@ class CuaRunner:
 
             try:
                 with (turn.span("selection") if turn is not None else nullcontext()):
-                    actions = self.backend.decide(
-                        obs,
-                        stop_ev,
-                        on_action=handle_streamed if self.streaming_dispatch else None,
-                    )
+                    direct = _direct_click(obs) if single_click and self.adaptive_quality and not resume else None
+                    if fill_page and "focused" not in field.states:
+                        actions = [AgentAction("click", target_id=field.id)]
+                    elif fill_page and exact and not confirm_name:
+                        # Copy unambiguous facts locally, including contact details.
+                        actions = [AgentAction("type", text=exact)]
+                        pending_field = (field, exact)
+                    elif direct:
+                        actions = [direct]
+                    else:
+                        actions = self.backend.decide(
+                            obs, stop_ev,
+                            on_action=handle_streamed if self.streaming_dispatch and not resume else None,
+                        )
+                        if resume:
+                            # Re-observe focus after every input, even for a model-generated chain.
+                            actions = actions[:1]
+                            if fill_page:
+                                if not actions or actions[0].op != "type":
+                                    return finish("ask", f"Please review the blank {field.name} field.")
+                                if confirm_name and actions[0].text.strip().casefold() != exact.casefold():
+                                    return finish("ask", f"Please confirm the {field.name} value.")
+                                if not resume.supports_value(actions[0].text):
+                                    return finish("ask", f"Unverified value for {field.name}. Please review.")
+                                pending_field = (field, actions[0].text)
             except Exception as exc:
                 if stop_ev.is_set():
                     return finish("stopped", "Cancelled during policy call")
@@ -1315,7 +1429,11 @@ class CuaRunner:
             delta_note = ""
             if streamed_receipts and not remaining and not stream_halted and meaningful_idx is not None:
                 target_r = step_receipts[meaningful_idx]
-                if target_r.detail != "Already focused":
+                already_verified_clip = (
+                    target_r.status == "changed"
+                    and (target_r.detail or "").startswith(("Copied to clipboard", "Cut to clipboard"))
+                )
+                if target_r.detail != "Already focused" and not already_verified_clip:
                     target_obs = chain_obs_log[meaningful_idx] if meaningful_idx < len(chain_obs_log) else obs
                     updated, delta_note = self._run_final_settle(
                         target_obs,
@@ -1461,7 +1579,7 @@ class CuaRunner:
                 return finish("done", "Refresh triggered.")
 
             # Tier 0B-3: Opt-in zero-LLM DoneGate for settled simple goals (eliminates extra «done» turn).
-            if self.enable_done_gate and meaningful_idx is not None:
+            if self.enable_done_gate and not resume and meaningful_idx is not None:
                 gate_msg = _is_done_gate_simple_goal(goal, step_receipts, eval_receipt, step_delta_obj, last_app_exe)
                 if gate_msg:
                     return finish("done", gate_msg)
@@ -1495,6 +1613,7 @@ class CuaRunner:
             )
             if (
                 callable(verify_fn)
+                and not resume
                 and not stop_ev.is_set()
                 and meaningful_idx is not None
                 and _should_verify_done(goal, eval_receipt.action, eval_receipt, step_delta_obj, executed_ops, drag_count=drag_count)

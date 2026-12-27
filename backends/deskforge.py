@@ -455,10 +455,12 @@ class DeskForgePolicy(Local9BPolicy):
                 "type": "image_url",
                 "image_url": {"url": f"data:{mime_type};base64,{image}"},
             })
-        hist_lines = self._sync_history(obs)
+        hist_lines = [] if getattr(obs, "resume_context", "") and not obs.history else self._sync_history(obs)
         previous = "\n".join(hist_lines) or "(none -- this is the first step)"
         state_block = self._format_state_header(obs)
         text_parts = [f"Task: {task}"]
+        if getattr(obs, "resume_context", ""):
+            text_parts.append(obs.resume_context)
         if state_block:
             text_parts.append(state_block)
         text_parts.append(f"Actions already taken:\n{previous}")

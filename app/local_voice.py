@@ -24,9 +24,9 @@ _TIGHT_BARGE_IN_RE = re.compile(
 )
 
 BASE_DESKTOP_HOTWORDS = (
-    "Brave browser, WhatsApp, ChatGPT, Notepad, Chrome, Edge, "
+    "Brave browser, WhatsApp, ChatGPT, Notepad, Chrome, Edge, LinkedIn, "
     "scroll down, scroll up, keep scrolling, stop scrolling, chats, tab, "
-    "incognito, private window, click, minimize, refresh, "
+    "incognito, private window, copy the link, copy, paste, paste it, click, minimize, refresh, "
     "YouTube, pause the video, resume the video, next tab, go back"
 )
 _REPEAT_HALLUCINATION = re.compile(r"\b(.{2,60}?[ ,.!?]+)\1{3,}", re.I)
@@ -507,11 +507,15 @@ class VoxtralVoice:
 def transcript(raw, report, *, raw_mode=False):
     clean = raw.strip()
     if raw_mode:
-        emergency = command(clean)
-        if emergency in ("pause", "never mind"):
+        from app.scroll_context import is_mic_pause_command
+        if is_mic_pause_command(clean):
             if report:
                 report(clean, "")
-            return emergency
+            return "pause"
+        if command(clean) == "never mind":
+            if report:
+                report(clean, "")
+            return "never mind"
         if report:
             report(clean, "" if clean else "Empty final transcript")
         return clean
@@ -565,7 +569,7 @@ def listen(engine, stop, target, post, *, trace=None, report=None, endpoint_fram
                         if raw_mode and raw_text:
                             from app.scroll_context import is_mic_pause_command
                             if is_mic_pause_command(raw_text):
-                                return "pause"
+                                return raw_text
                             if command(raw_text) == "never mind":
                                 return "never mind"
                         return raw_text

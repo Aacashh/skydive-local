@@ -306,7 +306,9 @@ class CaptureAndUiaEnrichmentTests(unittest.TestCase):
             ctrl("TabItemControl", "Display", (20, 40, 180, 80), selected=True),
             ctrl("CheckBoxControl", "Dark mode", (20, 100, 180, 140), toggle=1),
             ctrl("ButtonControl", "More", (20, 160, 180, 200), expand=0),
-            ctrl("EditControl", "Search", (300, 40, 700, 80), focused=True, value="x" * 60),
+            ctrl("DocumentControl", "Application", (100, 20, 800, 700), children=(
+                ctrl("EditControl", "Search", (300, 40, 700, 80), focused=True, value="x" * 60),
+            )),
             ctrl("EditControl", "Password", (300, 100, 700, 140), is_pwd=True, value="hunter2"),
         ))
         scanner = BoundedUiaScanner(scan_fn=lambda *a: ())

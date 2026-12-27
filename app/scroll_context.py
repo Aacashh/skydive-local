@@ -33,6 +33,7 @@ __all__ = [
     "is_mic_pause_command",
     "is_scroll_stop_command",
     "parse_scroll_command",
+    "matches_scroll_target",
     "resolve_scroll_target",
     "infer_section_from_point",
 ]
@@ -90,10 +91,30 @@ _SCROLL_STOP_RE = re.compile(
 _COMPOUND_NON_SCROLL_RE = re.compile(
     r"\b(?:and\s+(?:then\s+)?(?:click|open|play|watch|type|write|search|select|choose|pick|send|reply|press|close|copy|paste|save|delete|find|go\s+to)|"
     r"then\s+(?:click|open|play|watch|type|write|search|select|choose|pick|send|reply|press|close|copy|paste|save|delete|find|go\s+to)|"
-    r"until\s+(?:you\s+)?(?:see|find|reach|it\s+shows|we\s+see)|"
     r"to\s+(?:find|see|look\s+for|the\s+(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\b))\b|[;]",
     re.I,
 )
+
+# Continuous scroll-until-visible pattern: "keep scrolling down till you see LinkedIn",
+# "scroll down until you find the resume section", "keep going till you see submit".
+_SCROLL_UNTIL_RE = re.compile(
+    r"^(?P<prefix>"
+    r"(?:keep(?:\s+on)?\s+scrolling|continue\s+scrolling|auto[- ]?scroll|scroll(?:\s+continuously)?|keep(?:\s+on)?\s+going)"
+    r"(?:\s+(?:up|down|upwards?|downwards?|faster|slower|slowly|quickly|gently|a\s+bit|a\s+little|more|further|the\s+[a-z]+|in\s+[a-z']+))*"
+    r")\s+(?:until|till|'til|til)\s+"
+    r"(?:(?:you|we|i)\s+(?:can\s+)?(?:see|find|reach|get\s+to|hit|spot|come\s+across)|it\s+(?:shows|says|reaches)|seeing|finding)\s+"
+    r"(?P<target>.+)$",
+    re.I,
+)
+
+_UNTIL_STOPWORDS = frozenset({
+    "the", "a", "an", "my", "this", "that", "your", "our", "some",
+    "section", "field", "box", "textbox", "text", "input", "button",
+    "link", "question", "part", "area", "option", "item", "label",
+    "heading", "header", "title", "prompt", "entry", "tab", "page",
+    "called", "named", "titled", "saying", "labeled", "labelled",
+    "on", "in", "of", "for", "to", "with", "at", "about",
+})
 
 _CHAT_APP_RE = re.compile(
     r"\b(?:whatsapp|discord|slack|telegram|teams|ms-teams|messenger|signal|chatgpt|claude)\b",
@@ -214,6 +235,7 @@ class ScrollCommand:
     speed_delta: float = 0.0
     live_adjust: bool = False
     reason: str = ""
+    until_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -568,6 +590,34 @@ def parse_scroll_command(
     recent = bool(sess is not None and sess.is_recent(now, hwnd=hwnd, app_exe=app_exe))
     cont_active = bool(snap.get("continuous_active", False))
 
+    # 0. Continuous scroll-until-visible ("keep scrolling down till you see LinkedIn")
+    if m_until := _SCROLL_UNTIL_RE.match(clean):
+        prefix = m_until.group("prefix").strip()
+        target_raw = m_until.group("target").strip(" \"'“”‘’.,!?")
+        if target_raw and len(target_raw) <= 100:
+            # Bare "keep going until..." requires a recent/active scroll session,
+            # while explicit "scroll..." / "keep scrolling..." works anytime.
+            if re.match(r"^keep(?:\s+on)?\s+going\b", prefix, re.I) and not (recent or cont_active):
+                return None
+            # Let quick_command or normal end-of-page handle "bottom" / "top" cleanly.
+            dirs = _extract_directions(prefix)
+            direction = dirs[-1] if dirs else default_dir
+            section, chat_name = _extract_section(prefix)
+            speed_delta = 0.35 if _FASTER_RE.search(prefix) else (-0.35 if _SLOWER_RE.search(prefix) else 0.0)
+            intensity = parse_scroll_intensity(prefix)
+            return ScrollCommand(
+                direction=direction,
+                continuous=True,
+                repeat_count=1,
+                intensity=intensity,
+                section=section,
+                chat_name=chat_name,
+                speed_delta=speed_delta,
+                live_adjust=False,
+                reason="scroll_until",
+                until_text=target_raw,
+            )
+
     # 1. Explicit "keep scrolling ..." / "continue scrolling ..." / "auto scroll ..." (works ANYTIME)
     if _KEEP_SCROLLING_RE.match(clean):
         dirs = _extract_directions(clean)
@@ -740,6 +790,68 @@ def parse_scroll_command(
             live_adjust=cont_active,
             reason="followup_direction",
         )
+
+    return None
+
+
+def _norm_match_str(text: str) -> str:
+    s = (text or "").casefold().replace("’", "'")
+    s = re.sub(r"[^a-z0-9]+", " ", s)
+    return " ".join(s.split()).strip()
+
+
+def matches_scroll_target(visible_texts: Tuple[str, ...] | list[str], query: str) -> Optional[str]:
+    """Return the matched visible label if ``query`` appears on screen, else ``None``.
+
+    Handles filler wrappers ("the submit button" -> "submit"), ASR word splits
+    ("linked in" -> "linkedin"), and multi-token form questions.
+    """
+    q_norm = _norm_match_str(query)
+    if not q_norm or not visible_texts:
+        return None
+    q_compact = q_norm.replace(" ", "")
+    raw_tokens = q_norm.split()
+    sig_tokens = [t for t in raw_tokens if len(t) >= 2 and t not in _UNTIL_STOPWORDS]
+    if not sig_tokens:
+        sig_tokens = [t for t in raw_tokens if t]
+    core_phrase = " ".join(sig_tokens)
+    core_compact = core_phrase.replace(" ", "")
+
+    cleaned_items: list[Tuple[str, str, str]] = []
+    for item in visible_texts:
+        raw_s = (item or "").strip()
+        if not raw_s:
+            continue
+        norm_s = _norm_match_str(raw_s)
+        if not norm_s:
+            continue
+        cleaned_items.append((raw_s, norm_s, norm_s.replace(" ", "")))
+
+    if not cleaned_items:
+        return None
+
+    # Pass 1: Direct phrase or whitespace-collapsed match within a single visible element.
+    for raw_s, norm_s, compact_s in cleaned_items:
+        if q_norm in norm_s or (len(q_compact) >= 4 and q_compact in compact_s):
+            return raw_s
+        if core_phrase and (core_phrase in norm_s or (len(core_compact) >= 4 and core_compact in compact_s)):
+            return raw_s
+
+    # Pass 2: All significant tokens appear in one element (handles reordered/extra words like
+    # query="linkedin profile" matching "Your LinkedIn URL / Profile *").
+    if len(sig_tokens) >= 2:
+        for raw_s, norm_s, compact_s in cleaned_items:
+            if all((tok in norm_s or (len(tok) >= 4 and tok in compact_s)) for tok in sig_tokens):
+                return raw_s
+
+    # Pass 3: Multi-element span (e.g. a form question split across adjacent text nodes).
+    joined_norm = " ".join(norm_s for _, norm_s, _ in cleaned_items)
+    joined_compact = joined_norm.replace(" ", "")
+    if core_phrase and (core_phrase in joined_norm or (len(core_compact) >= 5 and core_compact in joined_compact)):
+        for raw_s, norm_s, _ in cleaned_items:
+            if any(tok in norm_s for tok in sig_tokens):
+                return raw_s
+        return query.strip()
 
     return None
 

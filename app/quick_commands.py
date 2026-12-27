@@ -22,8 +22,13 @@ _BROWSER = {
 }
 _APP = {
     "select all": "ctrl+a", "undo": "ctrl+z", "undo that": "ctrl+z", "redo": "ctrl+y",
-    "copy": "ctrl+c", "copy that": "ctrl+c", "copy selection": "ctrl+c", "copy selected text": "ctrl+c",
-    "paste": "ctrl+v", "paste that": "ctrl+v", "cut": "ctrl+x", "cut that": "ctrl+x",
+    "copy": "ctrl+c", "copy that": "ctrl+c", "copy this": "ctrl+c",
+    "copy selection": "ctrl+c", "copy selected text": "ctrl+c", "copy the text": "ctrl+c",
+    "paste": "ctrl+v", "paste that": "ctrl+v", "paste it": "ctrl+v",
+    "paste here": "ctrl+v", "paste it here": "ctrl+v", "paste that here": "ctrl+v",
+    "paste the link": "ctrl+v", "paste the url": "ctrl+v",
+    "paste from clipboard": "ctrl+v", "paste what you copied": "ctrl+v",
+    "cut": "ctrl+x", "cut that": "ctrl+x",
     "save": "ctrl+s", "save file": "ctrl+s", "save this": "ctrl+s",
     "find": "ctrl+f", "press escape": "escape", "escape": "escape",
     "page up": "page up", "page down": "page down",

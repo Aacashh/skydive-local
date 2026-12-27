@@ -17,11 +17,12 @@ import base64
 from collections import deque
 import ctypes as ct
 from ctypes import wintypes as w
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import io
 import math
 import os
 import queue
+import re
 import threading
 import time
 from typing import Callable, List, Optional, Sequence, Tuple
@@ -139,6 +140,24 @@ MISTRAL_VISION_PROFILE = VisionProfile(
     jpeg_quality=88,
     image_format="jpeg",
 )
+
+MISTRAL_ROUTINE_PROFILE = replace(MISTRAL_VISION_PROFILE, name="mistral-routine", max_pixels=565_000)
+
+# Keep full detail for reading, precision work and recovery.
+_ROUTINE_ACTION = re.compile(
+    r"^(?:please[, ]+)?(?:click|double[ -]click|right[ -]click|open|launch|switch to|"
+    r"scroll|go to|navigate to|press|focus|select|move to)\s+", re.I,
+)
+_NEEDS_DETAIL = re.compile(
+    r"\b(?:read|small|tiny|icon|text|field|form|answer|resume|cv|type|write|"
+    r"extract|compare|find|draw|drag|then|until|and)\b", re.I,
+)
+
+
+def routine_action(goal: str) -> bool:
+    goal = goal.strip()
+    return bool(len(goal) <= 90 and _ROUTINE_ACTION.match(goal) and not _NEEDS_DETAIL.search(goal))
+
 
 _INTERACTIVE_ROLES = {
     "ButtonControl": "button",
@@ -725,6 +744,8 @@ class ScreenCapturer:
         quality_override: Optional[int] = None,
         subsampling_override: Optional[int] = None,
         reuse_settled_max_s: float = 0.15,
+        resize_profile: Optional[VisionProfile] = None,
+        resolve_overlay: Optional[Callable[[], Tuple[Sequence[UiNode], bool]]] = None,
     ) -> ScreenFrame:
         """Grab, Lanczos-resize, compute pixel delta & phash, and encode one frame."""
         monitor_rect = rect or primary_monitor_rect(hwnd)
@@ -737,11 +758,12 @@ class ScreenCapturer:
             and (now - self._last_settled_ts) <= reuse_settled_max_s
         ):
             raw = self._last_settled_pil
+            now = self._last_settled_ts
         else:
             raw = self._grab_raw(monitor_rect)
-            self._last_settled_pil = raw
-            self._last_settled_rect = monitor_rect
-            self._last_settled_ts = now
+        # Only explicitly settled probes can be reused, once. A regular capture
+        # must never act as the post-input verification frame.
+        self._last_settled_pil = None
         expected_w = max(1, monitor_rect[2] - monitor_rect[0])
         expected_h = max(1, monitor_rect[3] - monitor_rect[1])
         src_size = (int(raw.width), int(raw.height))
@@ -752,8 +774,9 @@ class ScreenCapturer:
                 RuntimeWarning,
                 stacklevel=2,
             )
-        if self.profile is not None:
-            out_w, out_h = self.profile.target_size_for(raw.width, raw.height)
+        profile = resize_profile or self.profile
+        if profile is not None:
+            out_w, out_h = profile.target_size_for(raw.width, raw.height)
         else:
             out_w, out_h = fit_snapped_size(raw.width, raw.height, self.target_size[0], self.target_size[1], 16)
         resized = (
@@ -768,6 +791,10 @@ class ScreenCapturer:
             self._prev_thumb = thumb
             self._prev_rect = monitor_rect
         phash = compute_phash(resized)
+        if resolve_overlay is not None:
+            som_nodes, compact = resolve_overlay()
+            if compact:
+                quality_override, subsampling_override = 76, 2
         to_encode = annotate_som(resized, som_nodes) if som_nodes else resized
         if retry_marker_norm is not None:
             to_encode = annotate_retry_marker(to_encode, retry_marker_norm)
@@ -803,6 +830,25 @@ class ScreenCapturer:
         self._last_settled_pil = None
         self._last_settled_rect = None
         self._last_settled_ts = 0.0
+
+    def scan_visible_texts(
+        self,
+        hwnd: int,
+        rect: Tuple[int, int, int, int],
+        *,
+        exclude_top_px: int = 0,
+        budget_s: float = 0.16,
+    ) -> Tuple[str, ...]:
+        """Return visible on-screen UIA content texts inside `rect` within `budget_s`."""
+        if self._closed.is_set() or not hwnd or self._scan_fn is not None:
+            return ()
+        budget = max(0.03, float(budget_s))
+        reply: "queue.Queue[Tuple[str, ...]]" = queue.Queue(maxsize=1)
+        self._requests.put(("__texts__", hwnd, rect, int(exclude_top_px), budget, reply))
+        try:
+            return reply.get(timeout=budget + 0.15)
+        except queue.Empty:
+            return ()
 
     def close(self) -> None:
         with self._mss_lock:
@@ -1129,6 +1175,8 @@ class BoundedUiaScanner:
                                     states: List[str] = []
                                     value = ""
                                     patterns: List[str] = []
+                                    if cid == 50030:
+                                        states.append("document")
                                     if focused:
                                         states.append("focused")
                                     if is_pwd:
@@ -1183,7 +1231,7 @@ class BoundedUiaScanner:
                                             (priority, ny1, nx1, role, name, (nx1, ny1, nx2, ny2), tuple(states), value, parent_name, rid, tuple(patterns), scan_hwnd, el)
                                         )
                         # Always traverse cached children even if container reported IsOffscreen=True.
-                        if role != "field" and depth < 32:
+                        if cid != 50004 and not is_pwd and depth < 32:
                             next_parent = (
                                 name if (name and cid in (50026, 50033, 50008, 50021, 50009)) else parent_name
                             )
@@ -1206,6 +1254,8 @@ class BoundedUiaScanner:
             return False, "No cached RuntimeId"
         if ref.role in ("field", "link", "slider"):
             return False, f"Skipping UIA invoke for {ref.role}"
+        if (ref.name, ref.role, ref.box) != (node.name, node.role, node.box):
+            return False, "UIA target changed"
         el = self._sta_elements.get(node.id)
         if el is None or self._uiac is None:
             return False, "No cached live element"
@@ -1300,6 +1350,8 @@ class BoundedUiaScanner:
                     return
                 if req[0] == "__invoke__":
                     req[3].put((False, "uiautomation unavailable"))
+                elif req[0] == "__texts__":
+                    req[5].put(())
                 else:
                     req[4].put(())
             return
@@ -1316,6 +1368,13 @@ class BoundedUiaScanner:
                     except Exception as exc:
                         reply.put((False, str(exc)))
                     continue
+                if req[0] == "__texts__":
+                    _, hwnd, rect, exclude_top_px, budget_s, reply = req
+                    try:
+                        reply.put(self._scan_visible_texts_on_sta(hwnd, rect, exclude_top_px, budget_s))
+                    except Exception:
+                        reply.put(())
+                    continue
                 hwnd, rect, max_nodes, budget_s, reply = req
                 try:
                     cached = self._scan_uia_cached(hwnd, rect, max_nodes, budget_s)
@@ -1323,6 +1382,100 @@ class BoundedUiaScanner:
                 except Exception:
                     nodes = ()
                 reply.put(nodes)
+
+    def _scan_visible_texts_on_sta(
+        self,
+        hwnd: int,
+        rect: Tuple[int, int, int, int],
+        exclude_top_px: int,
+        budget_s: float,
+    ) -> Tuple[str, ...]:
+        """Single-IPC cached UIA scan returning visible content text strings inside viewport."""
+        if not hwnd:
+            return ()
+        try:
+            uia, _uiac = self._ensure_uia_com(budget_s)
+        except Exception:
+            return ()
+        try:
+            cache_req = uia.CreateCacheRequest()
+            cache_req.TreeScope = 7  # Element | Children | Descendants
+            cache_req.TreeFilter = uia.ControlViewCondition
+            for prop_id in (30003, 30005, 30001, 30022, 30019, 30043, 30045):
+                try:
+                    cache_req.AddProperty(prop_id)
+                except Exception:
+                    pass
+            root = uia.ElementFromHandleBuildCache(hwnd, cache_req)
+            if not root:
+                return ()
+            m_left, m_top, m_right, m_bottom = rect
+            # Resolve actual window top so exclude_top_px clips browser tabs/address bar accurately.
+            win_top = m_top
+            try:
+                rbr = root.CachedBoundingRectangle
+                if int(rbr.bottom) > int(rbr.top):
+                    win_top = max(m_top, int(rbr.top))
+            except Exception:
+                pass
+            content_top = win_top + max(0, int(exclude_top_px))
+            deadline = time.monotonic() + budget_s
+            texts: List[str] = []
+            seen: set[str] = set()
+            visited = 0
+            max_visited = max(self.max_visited, 1800)
+
+            def _is_true(val) -> bool:
+                return (val is True) or (type(val) is int and val != 0)
+
+            stack = [(root, 0)]
+            while stack and visited < max_visited and time.monotonic() < deadline:
+                el, depth = stack.pop()
+                visited += 1
+                try:
+                    is_offscreen = _is_true(el.CachedIsOffscreen)
+                    cid = int(el.CachedControlType)
+                    is_pwd = _is_true(el.CachedIsPassword)
+                    if not is_offscreen and not is_pwd and cid != 50019:  # skip TabItemControl
+                        br = el.CachedBoundingRectangle
+                        x1, y1, x2, y2 = int(br.left), int(br.top), int(br.right), int(br.bottom)
+                        # Require element to intersect the visible content viewport below browser chrome.
+                        if (
+                            x2 > m_left
+                            and x1 < m_right
+                            and y2 > content_top
+                            and y1 < m_bottom
+                            and (x2 - x1) >= 2
+                            and (y2 - y1) >= 2
+                        ):
+                            name = " ".join((el.CachedName or "").split()).strip()
+                            if name and len(name) >= 2:
+                                short = name[:160]
+                                key = short.casefold()
+                                if key not in seen:
+                                    seen.add(key)
+                                    texts.append(short)
+                            if cid in (50004, 50030):  # Edit / Document value
+                                try:
+                                    if _is_true(el.GetCachedPropertyValue(30043)):
+                                        val = el.GetCachedPropertyValue(30045)
+                                        if isinstance(val, str):
+                                            vclean = " ".join(val.split()).strip()[:120]
+                                            if vclean and vclean.casefold() not in seen:
+                                                seen.add(vclean.casefold())
+                                                texts.append(vclean)
+                                except Exception:
+                                    pass
+                    if depth < 36 and cid != 50019:
+                        children = el.GetCachedChildren()
+                        if children:
+                            for idx in range(children.Length - 1, -1, -1):
+                                stack.append((children.GetElement(idx), depth + 1))
+                except Exception:
+                    continue
+            return tuple(texts)
+        except Exception:
+            return ()
 
     @staticmethod
     def _read_control_states_and_value(ctrl, role: str, is_pwd: bool, focused: bool) -> Tuple[Tuple[str, ...], str]:
@@ -1425,6 +1578,8 @@ class BoundedUiaScanner:
                             if box_key not in seen_boxes:
                                 seen_boxes.add(box_key)
                                 states, value = self._read_control_states_and_value(ctrl, role, is_pwd, focused)
+                                if ctype == "DocumentControl":
+                                    states += ("document",)
                                 priority = _ROLE_PRIORITY.get(role, 1)
                                 if focused:
                                     priority += 4
@@ -1438,7 +1593,7 @@ class BoundedUiaScanner:
                                         (priority, ny1, nx1, role, name, (nx1, ny1, nx2, ny2), states, value, parent_name)
                                     )
                 # Traverse children unless inside an edit field or past safe depth.
-                if role != "field" and depth < 32:
+                if ctype != "EditControl" and not is_pwd and depth < 32:
                     next_parent = (
                         name
                         if (name and ctype in ("GroupControl", "PaneControl", "ListControl", "ToolBarControl", "MenuControl"))
@@ -1501,6 +1656,25 @@ class BoundedUiaScanner:
             return ()
         reply: "queue.Queue[Tuple[UiNode, ...]]" = queue.Queue(maxsize=1)
         self._requests.put((hwnd, rect, limit, budget, reply))
+        try:
+            return reply.get(timeout=budget + 0.15)
+        except queue.Empty:
+            return ()
+
+    def scan_visible_texts(
+        self,
+        hwnd: int,
+        rect: Tuple[int, int, int, int],
+        *,
+        exclude_top_px: int = 0,
+        budget_s: float = 0.16,
+    ) -> Tuple[str, ...]:
+        """Return visible on-screen UIA content texts inside `rect` within `budget_s`."""
+        if self._closed.is_set() or not hwnd or self._scan_fn is not None:
+            return ()
+        budget = max(0.03, float(budget_s))
+        reply: "queue.Queue[Tuple[str, ...]]" = queue.Queue(maxsize=1)
+        self._requests.put(("__texts__", hwnd, rect, int(exclude_top_px), budget, reply))
         try:
             return reply.get(timeout=budget + 0.15)
         except queue.Empty:
@@ -1674,6 +1848,17 @@ class DesktopPerception:
                 return f'{node.role} "{name}"'
         return ""
 
+    def form_target_current(self, obs: AgentObservation, node: Optional[UiNode]) -> bool:
+        """Recheck the blank field after inference without encoding another image."""
+        try:
+            hwnd, exe, title, rect, _, tag = self._read_window_info()
+            if (hwnd, exe, title, tag) != (obs.hwnd, obs.app_exe, obs.window_title, obs.target_tag):
+                return False
+            expected = node or next((n for n in obs.nodes if "focused" in n.states), None)
+            return expected is not None and expected in self.scanner.scan(hwnd, rect)
+        except Exception:
+            return False
+
     def prewarm_uia(self) -> None:
         """Speculatively warm the UIA tree on the foreground HWND during live partial speech."""
         def _run():
@@ -1695,6 +1880,29 @@ class DesktopPerception:
         if not callable(fn):
             return False, "UIA invoke unavailable"
         return fn(node, obs)
+
+    def visible_texts(
+        self,
+        hwnd: int,
+        rect: Optional[Tuple[int, int, int, int]] = None,
+        *,
+        app_exe: str = "",
+        budget_s: float = 0.16,
+    ) -> Tuple[str, ...]:
+        """Return visible UIA content text strings for `hwnd`, clipping browser tab/address chrome."""
+        fn = getattr(self.scanner, "scan_visible_texts", None)
+        if not callable(fn) or not hwnd:
+            return ()
+        eff_rect = rect or primary_monitor_rect(hwnd)
+        exe_low = (app_exe or "").strip().casefold()
+        is_browser = exe_low in (
+            "brave.exe", "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "vivaldi.exe"
+        )
+        exclude_top = 115 if is_browser else 32
+        try:
+            return fn(hwnd, eff_rect, exclude_top_px=exclude_top, budget_s=budget_s)
+        except Exception:
+            return ()
 
     def _consume_prewarm_nodes(self, hwnd: int, title: str, max_age_s: float = 0.25) -> Optional[Tuple[UiNode, ...]]:
         with self._prewarm_lock:
@@ -1726,46 +1934,45 @@ class DesktopPerception:
         window_state, open_windows = self._read_window_context(hwnd, app_exe)
         cursor_norm = screen_to_norm(cur_px[0], cur_px[1], rect)
 
-        # Overlap bounded UIA scan with screen capture when Som isn't needed before encoding,
-        # or run UIA first when SoM overlay must be painted onto the JPEG.
         nodes: Tuple[UiNode, ...] = ()
-        prewarmed = self._consume_prewarm_nodes(hwnd, title) if include_ui else None
         extra_cap_kw: dict = {}
         if retry_marker_norm is not None:
             extra_cap_kw["retry_marker_norm"] = retry_marker_norm
+        if (adaptive_quality and retry_marker_norm is None and routine_action(goal)
+                and not (history and history[-1].status in ("unchanged", "failed", "blocked"))):
+            if self.profile is DESKFORGE_VISION_PROFILE and os.getenv("DESKFORGE_FULL_DETAIL") != "1":
+                extra_cap_kw["resize_profile"] = DESKFORGE_CPU_VIT_PROFILE
+            elif self.profile is MISTRAL_VISION_PROFILE and os.getenv("MISTRAL_FULL_DETAIL") != "1":
+                extra_cap_kw["resize_profile"] = MISTRAL_ROUTINE_PROFILE
 
-        if include_ui and (som or adaptive_quality):
-            nodes = prewarmed if prewarmed is not None else self.scanner.scan(hwnd, rect)
-            if adaptive_quality:
-                # Routine rich-UIA turns use Q76 4:2:0 (~3x faster upload); retry/thin UIA keeps Q88 4:4:4.
-                if retry_marker_norm is not None or len(nodes) < 6:
-                    extra_cap_kw["quality_override"] = 88
-                    extra_cap_kw["subsampling_override"] = 0
-                else:
-                    extra_cap_kw["quality_override"] = 76
-                    extra_cap_kw["subsampling_override"] = 2
-            frame = self.capturer.capture(
-                rect=rect,
-                hwnd=hwnd,
-                som_nodes=(nodes if som else ()),
-                **extra_cap_kw,
-            )
-        elif include_ui:
-            if prewarmed is not None:
-                nodes = prewarmed
-                frame = self.capturer.capture(rect=rect, hwnd=hwnd, **extra_cap_kw)
-            else:
-                result_box: List[Tuple[UiNode, ...]] = []
-                t = threading.Thread(
-                    target=lambda: result_box.append(self.scanner.scan(hwnd, rect)),
-                    daemon=True,
+        # Grab, resize and hash on the capture thread while UIA runs on its STA.
+        # Only the overlay and adaptive JPEG parameters depend on the result.
+        if include_ui:
+            prewarmed = self._consume_prewarm_nodes(hwnd, title)
+            result = []
+            if prewarmed is None:
+                thread = threading.Thread(
+                    target=lambda: result.append(self.scanner.scan(hwnd, rect)), daemon=True,
                 )
-                t.start()
-                frame = self.capturer.capture(rect=rect, hwnd=hwnd, **extra_cap_kw)
-                t.join(timeout=self.scanner.budget_s + 0.15)
-                nodes = result_box[0] if result_box else ()
-        else:
-            frame = self.capturer.capture(rect=rect, hwnd=hwnd, **extra_cap_kw)
+                thread.start()
+
+            def resolve_nodes():
+                nonlocal nodes
+                if prewarmed is None:
+                    thread.join(timeout=self.scanner.budget_s + 0.15)
+                    nodes = result[0] if result else ()
+                else:
+                    nodes = prewarmed
+                compact = (adaptive_quality and self.profile is MISTRAL_VISION_PROFILE
+                           and retry_marker_norm is None and len(nodes) >= 6)
+                return (nodes if som else ()), compact
+
+            if som or adaptive_quality:
+                extra_cap_kw["resolve_overlay"] = resolve_nodes
+
+        frame = self.capturer.capture(rect=rect, hwnd=hwnd, **extra_cap_kw)
+        if include_ui and not (som or adaptive_quality):
+            resolve_nodes()
 
         focused_control = self._focused_node_signature(nodes)
         return AgentObservation(
@@ -1875,6 +2082,25 @@ class DesktopPerception:
             self.scanner.reset_ids()
         with self._prewarm_lock:
             self._prewarm_cache = None
+
+    def scan_visible_texts(
+        self,
+        hwnd: int,
+        rect: Tuple[int, int, int, int],
+        *,
+        exclude_top_px: int = 0,
+        budget_s: float = 0.16,
+    ) -> Tuple[str, ...]:
+        """Return visible on-screen UIA content texts inside `rect` within `budget_s`."""
+        if self._closed.is_set() or not hwnd or self._scan_fn is not None:
+            return ()
+        budget = max(0.03, float(budget_s))
+        reply: "queue.Queue[Tuple[str, ...]]" = queue.Queue(maxsize=1)
+        self._requests.put(("__texts__", hwnd, rect, int(exclude_top_px), budget, reply))
+        try:
+            return reply.get(timeout=budget + 0.15)
+        except queue.Empty:
+            return ()
 
     def close(self) -> None:
         self.scanner.close()

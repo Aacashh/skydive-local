@@ -34,6 +34,11 @@ from cua_protocol import (
     norm_to_screen,
 )
 from app.agent_cursor import format_cursor_label
+from app.clipboard_util import (
+    get_clipboard_sequence,
+    read_clipboard_text,
+    sanitize_clipboard_preview,
+)
 from app.window_cloak import ProtectedUiError, minimize_debug_window, window_at_point
 
 DEFAULT_CURSOR_TOLERANCE_PX = 5
@@ -1233,6 +1238,10 @@ class DesktopActuator:
                     if target_node is not None and target_node.role in ("button", "checkbox", "radio", "tab", "menu", "item"):
                         try:
                             ok_inv, detail_inv = self.uia_invoke_fn(target_node, obs)
+                            if not ok_inv and detail_inv in ("UIA invoke timed out", "Live control identity changed",
+                                                            "Live control disabled", "UIA target changed"):
+                                # A timed-out COM invocation may still complete. Never replay it as a mouse click.
+                                return done_receipt("blocked", detail_inv)
                             if ok_inv:
                                 invoked_detail = detail_inv or f"UIA invoke @{target_node.id}"
                         except Exception:
@@ -1402,6 +1411,10 @@ class DesktopActuator:
                 if self.cursor_capture_excluded and bubble_label:
                     self._pointer("follow", bubble_label)
                 vks = resolve_vk_chord(action.keys)
+                norm_chord = "+".join(sorted(p.strip().lower() for p in (action.keys or "").split("+") if p.strip()))
+                is_copy_chord = norm_chord in ("c+ctrl", "c+control", "ctrl+x", "control+x", "ctrl+insert", "control+insert")
+                is_paste_chord = norm_chord in ("ctrl+v", "control+v", "insert+shift", "ins+shift")
+                clip_seq_before = get_clipboard_sequence() if is_copy_chord else 0
                 try:
                     self.driver.press_keys(
                         vks,
@@ -1412,6 +1425,32 @@ class DesktopActuator:
                     )
                 except TypeError:
                     self.driver.press_keys(vks, hwnd=obs.hwnd, stop=stop, tolerance=tol)
+                if is_copy_chord:
+                    # Copying to clipboard does not alter screen pixels — verify via clipboard sequence/text
+                    # so LoopDetector and the policy see a confirmed copy instead of a false NO_CHANGE!
+                    clip_updated = False
+                    clip_deadline = time.monotonic() + 0.25
+                    while not stop.is_set() and time.monotonic() < clip_deadline:
+                        seq_now = get_clipboard_sequence()
+                        if clip_seq_before and seq_now and seq_now != clip_seq_before:
+                            clip_updated = True
+                            break
+                        if stop.wait(0.03):
+                            return done_receipt("stopped", "Interrupted during copy verification")
+                    if stop.is_set():
+                        return done_receipt("stopped", "Interrupted during copy verification")
+                    is_pwd = "password" in (obs.focused_control or "").lower()
+                    raw_clip = read_clipboard_text(max_chars=400) if clip_updated else None
+                    preview = sanitize_clipboard_preview(raw_clip, max_chars=120, redact=is_pwd)
+                    if clip_updated:
+                        verb = "Cut" if "x" in norm_chord else "Copied"
+                        detail = f'{verb} to clipboard ("{preview}")' if preview else f"{verb} to clipboard"
+                        self.last_delta = PostActionDelta(changed=True, summary=detail)
+                        return done_receipt("changed", detail)
+                if is_paste_chord and verify_settle:
+                    # Give target app a short moment to render pasted text before settle check.
+                    if stop.wait(0.06):
+                        return done_receipt("stopped", "Interrupted during paste settle")
             elif op == "open":
                 if stop.is_set():
                     return done_receipt("stopped", "Cancelled before actuation")

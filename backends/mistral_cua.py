@@ -221,6 +221,8 @@ class MistralRealtimePolicy:
         # Keep the system prompt byte-identical across every turn so Mistral's
         # 64-token block prefix cache hits reliably via `prompt_cache_key`.
         text_block = format_observation_text(obs, include_ui=self.include_ui)
+        if obs.resume_context and obs.goal.startswith("Type "):
+            text_block += '\nRespond only with «type!"value"» using the actual value, or «ask!"Please clarify"».'
         if repair_note:
             text_block = text_block + "\n" + repair_note
         if obs.frame is not None and obs.frame.jpeg_b64:
@@ -571,6 +573,9 @@ class MistralRealtimePolicy:
                         elif not ril_retried:
                             ril_retried = True
                             usage = None
+                            if obs.resume_context:
+                                repair_note = ('Invalid response. Return ONLY a complete RIL action. '
+                                               'For example: «type!"Example University"». Use the actual field value.')
                             if finish_reason == "length" or not joined.strip():
                                 req_max_tokens = max(2048, self.max_tokens)
                                 force_low_effort = True

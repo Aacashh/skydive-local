@@ -16,7 +16,7 @@ RECORD_SECONDS = 20
 DICTATION_RECORD_SECONDS = 60
 DEFAULT_CONTEXT_BIAS = (
     "WhatsApp", "Notepad", "Calculator", "Paint", "Brave", "Chrome", "Edge",
-    "YouTube", "incognito", "private window", "scroll",
+    "YouTube", "LinkedIn", "incognito", "private window", "scroll", "copy", "paste",
 )
 BARGE_IN_RE = re.compile(
     r"^\s*(?:(?:please|hey|ok|okay)[,\s]+)*"
